@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,11 +75,11 @@ func sessionClientAttachEndsWithItsWorkspace(t *testing.T, other bool) {
 	}
 	defer stdinW.Close()
 	defer stdinR.Close()
-	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	screen, err := os.Create(filepath.Join(t.TempDir(), "screen"))
 	if err != nil {
-		t.Fatalf("opening %s: %v", os.DevNull, err)
+		t.Fatalf("creating the screen file: %v", err)
 	}
-	defer devnull.Close()
+	defer screen.Close()
 	errOut := &strings.Builder{}
 
 	type result struct {
@@ -87,7 +88,7 @@ func sessionClientAttachEndsWithItsWorkspace(t *testing.T, other bool) {
 	}
 	results := make(chan result, 1)
 	go func() {
-		code, err := engine.Attach(ctx, att, engine.AttachIO{In: stdinR, Out: devnull, Err: errOut},
+		code, err := engine.Attach(ctx, att, engine.AttachIO{In: stdinR, Out: screen, Err: errOut},
 			backend.AttachSpec{Role: backend.RoleController, Cols: 80, Rows: 24}, nil)
 		results <- result{code, err}
 	}()
@@ -113,8 +114,16 @@ func sessionClientAttachEndsWithItsWorkspace(t *testing.T, other bool) {
 	if r.err != nil || r.code != 0 {
 		t.Errorf("an attach ended by its target exits %d, %v; want 0 with no error", r.code, r.err)
 	}
-	if !strings.Contains(errOut.String(), "detached: the target is gone") {
-		t.Errorf("no notice about the target on the narration channel: %q", errOut.String())
+	// Whoever ends the attach says why: Olympus when its probe finds the target
+	// gone, or a herdr that ends a tagged client with its workspace and is there
+	// first.
+	painted, err := os.ReadFile(screen.Name())
+	if err != nil {
+		t.Fatalf("reading the screen file: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "detached: the target is gone") &&
+		!strings.Contains(string(painted), "session ended: its workspace closed") {
+		t.Errorf("nothing said the target is gone: narration %q", errOut.String())
 	}
 	// Asked of the kernel rather than of the Cmd, which already believes
 	// its process is done once it has reaped it.

@@ -12,9 +12,7 @@ import (
 	"github.com/husniadil/olympus/backend"
 )
 
-// An agentRow is the part of `herdr agent list` Olympus reads. The subcommand
-// prints its envelope as JSON without being asked, and refuses `--json`
-// (measured on 0.8.2).
+// An agentRow is the part of herdr's `agent.list` Olympus reads.
 type agentRow struct {
 	PaneID      string `json:"pane_id"`
 	WorkspaceID string `json:"workspace_id"`
@@ -47,7 +45,7 @@ var usageToken = regexp.MustCompile(`^-\s*([^:]+):.*?(\d+)%\s*$`)
 // name here must be the one Sessions answers, or the two listings cannot be
 // joined.
 func (h *Herdr) Agents(ctx context.Context) ([]backend.Agent, error) {
-	out, err := h.run(ctx, "agent", "list")
+	out, err := h.ask(ctx, "agent.list", struct{}{})
 	if err != nil {
 		if errors.Is(err, errNoServer) {
 			// Nothing to find; nothing went wrong asking (§3.3).
@@ -64,7 +62,7 @@ func (h *Herdr) Agents(ctx context.Context) ([]backend.Agent, error) {
 		return nil, err
 	}
 	// The agent's process is a second request per row — the listing names
-	// the pane, and only process-info names what holds its terminal. Paid
+	// the pane, and only its process info names what holds its terminal. Paid
 	// here rather than on the pane listing because an agent row is what a
 	// caller goes on to ask about, and there are few of them. Best-effort:
 	// a row whose pane vanished, or whose info cannot be read, keeps its pid
@@ -79,7 +77,7 @@ func (h *Herdr) Agents(ctx context.Context) ([]backend.Agent, error) {
 // leader of the foreground process group, which is the agent while the
 // agent has the pane. Zero where herdr cannot say.
 func (h *Herdr) agentPID(ctx context.Context, paneID string) int {
-	out, err := h.run(ctx, "pane", "process-info", "--pane", paneID)
+	out, err := h.processInfo(ctx, paneID)
 	if err != nil {
 		return 0
 	}
@@ -87,7 +85,7 @@ func (h *Herdr) agentPID(ctx context.Context, paneID string) int {
 }
 
 // parseAgentPID reads the foreground process group leader out of a
-// `pane process-info` reply; zero where the reply does not carry one.
+// `pane.process_info` reply; zero where the reply does not carry one.
 func parseAgentPID(out string) int {
 	var info struct {
 		Result struct {
@@ -102,7 +100,7 @@ func parseAgentPID(out string) int {
 	return info.Result.ProcessInfo.ForegroundProcessGroupID
 }
 
-// parseAgents reads the rows out of `herdr agent list`, naming each
+// parseAgents reads the rows out of an `agent.list` reply, naming each
 // row's session the way the snapshot does.
 func parseAgents(out string, snap snapshot) ([]backend.Agent, error) {
 	var reply struct {

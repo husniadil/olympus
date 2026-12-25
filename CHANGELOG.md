@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.40.7]
+
+### Changed
+
+- **On herdr, the reads a caller polls run no process.** The snapshot every
+  target is resolved in, the agent listing, a pane's process info and a capture
+  go over herdr's API socket. Each ran `herdr` before, so `agents --last` ran
+  four or more processes per agent and a bare attach ran two a second.
+
 ## [0.40.6]
 
 ### Fixed
@@ -1662,7 +1671,8 @@ changed what the code does, not just how it is written.
   parsed as one field and was discarded, on a version well inside the supported
   range.
 
-[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.6...HEAD
+[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.7...HEAD
+[0.40.7]: https://github.com/husniadil/olympus/compare/v0.40.6...v0.40.7
 [0.40.6]: https://github.com/husniadil/olympus/compare/v0.40.5...v0.40.6
 [0.40.5]: https://github.com/husniadil/olympus/compare/v0.40.4...v0.40.5
 [0.40.4]: https://github.com/husniadil/olympus/compare/v0.40.3...v0.40.4
