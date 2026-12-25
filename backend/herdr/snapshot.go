@@ -8,7 +8,7 @@ import (
 	"github.com/husniadil/olympus/backend"
 )
 
-// A snapshot is the part of `herdr api snapshot` Olympus reads: the server's
+// A snapshot is the part of herdr's `session.snapshot` Olympus reads: the server's
 // whole hierarchy in one request, which is what every listing and every target
 // resolution consumes (§3.6).
 //
@@ -91,7 +91,7 @@ type layoutRow struct {
 // snapshot reads the server's hierarchy. No server running is an empty
 // snapshot, not an error (§3.3).
 func (h *Herdr) snapshot(ctx context.Context) (snapshot, error) {
-	out, err := h.run(ctx, "api", "snapshot")
+	out, err := h.ask(ctx, "session.snapshot", struct{}{})
 	if err != nil {
 		if errors.Is(err, errNoServer) {
 			// There is nothing to find; nothing went wrong asking (§3.3).
@@ -102,7 +102,7 @@ func (h *Herdr) snapshot(ctx context.Context) (snapshot, error) {
 	return parseSnapshot(out)
 }
 
-// parseSnapshot reads the hierarchy out of `herdr api snapshot`.
+// parseSnapshot reads the hierarchy out of a `session.snapshot` reply.
 func parseSnapshot(out string) (snapshot, error) {
 	var reply struct {
 		Result struct {

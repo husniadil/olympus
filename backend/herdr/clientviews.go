@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"os/exec"
 	"strconv"
 	"syscall"
 	"time"
@@ -25,8 +26,9 @@ import (
 // Those two requests have no CLI verb, so they, and the ping that says they
 // are there, go over the API socket directly: one JSON line out, one back,
 // on a connection of their own, which is the whole of herdr's request
-// framing. Every other request this backend makes still goes through the
-// CLI.
+// framing. So do the reads a caller polls (ask), where the CLI would add a
+// process and a ping of its own to each. Every other request this backend
+// makes still goes through the CLI.
 
 // apiCallBudget bounds one request over the socket where the caller's
 // context sets no deadline of its own. Every request here answers from the
@@ -42,8 +44,39 @@ const clientTagPrefix = "olympus-client-"
 // A refusal is classified the way the CLI's envelope is (classify), so a
 // workspace that is gone is not-found through either door.
 func (h *Herdr) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	if err := h.validateSocketPath(); err != nil {
+	line, err := h.exchange(ctx, method, params)
+	if err != nil {
 		return nil, err
+	}
+	var reply struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(line), &reply); err != nil {
+		return nil, backend.Wrapf(backend.CodeUnexpected, err, "reading the herdr answer to %s", method)
+	}
+	return reply.Result, nil
+}
+
+// ask is a read the CLI also has a verb for, sent over the API socket and
+// answered with the whole envelope, as the CLI prints it. A server that is not
+// there is errNoServer, as the CLI reports it, and a herdr that is not
+// installed is still an unavailable backend rather than a stopped server.
+func (h *Herdr) ask(ctx context.Context, method string, params any) (string, error) {
+	line, err := h.exchange(ctx, method, params)
+	if noServerAt(err) {
+		if _, missing := exec.LookPath("herdr"); missing != nil {
+			return "", backend.Wrapf(backend.CodeBackendUnavailable, missing, "herdr is not available")
+		}
+		return "", backend.Wrapf(backend.CodeSessionNotFound, errNoServer, "reaching the herdr server at %s", h.socketPath)
+	}
+	return line, err
+}
+
+// exchange sends one request to the API socket and returns the envelope it was
+// answered with, or the refusal in it as an error.
+func (h *Herdr) exchange(ctx context.Context, method string, params any) (string, error) {
+	if err := h.validateSocketPath(); err != nil {
+		return "", err
 	}
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
@@ -56,37 +89,36 @@ func (h *Herdr) call(ctx context.Context, method string, params any) (json.RawMe
 		Params any    `json:"params"`
 	}{"olympus:" + method, method, params})
 	if err != nil {
-		return nil, backend.Wrapf(backend.CodeUnexpected, err, "encoding the herdr request %s", method)
+		return "", backend.Wrapf(backend.CodeUnexpected, err, "encoding the herdr request %s", method)
 	}
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", h.socketPath)
 	if err != nil {
-		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "reaching the herdr server at %s", h.socketPath)
+		return "", backend.Wrapf(backend.CodeBackendUnavailable, err, "reaching the herdr server at %s", h.socketPath)
 	}
 	defer conn.Close()
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
 	if _, err := conn.Write(append(request, '\n')); err != nil {
-		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "sending the herdr request %s", method)
+		return "", backend.Wrapf(backend.CodeBackendUnavailable, err, "sending the herdr request %s", method)
 	}
 	line, err := bufio.NewReader(conn).ReadString('\n')
 	if err != nil {
-		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "reading the herdr answer to %s", method)
+		return "", backend.Wrapf(backend.CodeBackendUnavailable, err, "reading the herdr answer to %s", method)
 	}
 	var reply struct {
-		Result json.RawMessage `json:"result"`
-		Error  *struct {
+		Error *struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal([]byte(line), &reply); err != nil {
-		return nil, backend.Wrapf(backend.CodeUnexpected, err, "reading the herdr answer to %s", method)
+		return "", backend.Wrapf(backend.CodeUnexpected, err, "reading the herdr answer to %s", method)
 	}
 	if reply.Error != nil {
-		return nil, classify(errors.New(reply.Error.Message), line, "", []string{method})
+		return "", classify(errors.New(reply.Error.Message), line, "", []string{method})
 	}
-	return reply.Result, nil
+	return line, nil
 }
 
 // serverCaps is what a server's `ping` says it can do for one client.

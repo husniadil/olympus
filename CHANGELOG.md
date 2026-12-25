@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **On herdr, the reads a caller polls run no process.** The snapshot every
+  target is resolved in, the agent listing, a pane's process info and a capture
+  go over herdr's API socket. Each ran `herdr` before, so `agents --last` ran
+  four or more processes per agent and a bare attach ran two a second.
+
 ## [0.40.6]
 
 ### Fixed

@@ -1203,9 +1203,15 @@ Which pane that is comes from the server's own layout rows. It does not come fro
 a pane row's `focused` flag, which is focus within the tab and stays set on a tab
 the workspace is no longer showing (measured).
 
-Every read that resolves a target takes ONE request, `herdr api snapshot`, which
+Every read that resolves a target takes ONE request, `session.snapshot`, which
 carries all three levels at one moment. Walking `workspace list`, `tab list` and
 `pane list` would read three moments of a server that changes between them.
+
+That request, the agent listing's, a pane's process info and a capture go over
+herdr's API socket and MUST NOT run a herdr process each. These are the reads a
+caller polls, and through the CLI one agent listing with its last lines ran four
+or more processes per agent. No server listening is still an empty listing
+(§3.3), and a herdr that is not installed is still `BACKEND_UNAVAILABLE`.
 
 | verb | workspace (`w5`, label) | tab (`w5:t2`) | pane (`w5:p3`) |
 |---|---|---|---|
@@ -3689,6 +3695,10 @@ id, every half second). On `absent` it:
 The attach then exits `0`. Olympus ended the client, so the status is Olympus's,
 and the attach did what was asked until its subject ended. §12.1's handoff to
 the client's own status applies only to a client that exited by itself.
+
+A herdr that ends a tagged client with its workspace gets there before the
+probe. Its client then says `session ended: its workspace closed` itself and
+exits 0, and so does the attach.
 
 An `error` answer is skipped, not treated as gone. A socket hiccup must not end
 a live terminal, and a server that has genuinely gone away ends the client on

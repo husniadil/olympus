@@ -2,7 +2,7 @@ package herdr
 
 import (
 	"context"
-	"strconv"
+	"encoding/json"
 
 	"github.com/husniadil/olympus/backend"
 )
@@ -25,7 +25,12 @@ func (h *Herdr) Screen(ctx context.Context, target string, opts backend.ScreenOp
 		return backend.Capture{}, err
 	}
 
-	args := []string{"pane", "read", row.PaneID}
+	read := struct {
+		PaneID string `json:"pane_id"`
+		Source string `json:"source"`
+		Lines  int    `json:"lines,omitempty"`
+		Format string `json:"format"`
+	}{PaneID: row.PaneID, Source: "visible", Format: "text"}
 	var cap int
 	var cut bool
 	if opts.HistoryLines > 0 {
@@ -42,29 +47,34 @@ func (h *Herdr) Screen(ctx context.Context, target string, opts backend.ScreenOp
 		if row.Scroll != nil {
 			viewport = row.Scroll.ViewportRows
 		}
-		var lines int
-		lines, cap, cut = historyRequest(opts.HistoryLines, viewport)
-		args = append(args, "--source", "recent", "--lines", strconv.Itoa(lines))
-	} else {
-		args = append(args, "--source", "visible")
+		read.Source = "recent"
+		read.Lines, cap, cut = historyRequest(opts.HistoryLines, viewport)
 	}
 	if opts.Colors {
 		// Not a no-op: the default read strips every ANSI escape byte, and
 		// this preserves them.
-		args = append(args, "--format", "ansi")
-	} else {
-		args = append(args, "--format", "text")
+		read.Format = "ansi"
 	}
 
-	out, err := h.run(ctx, args...)
+	out, err := h.ask(ctx, "pane.read", read)
 	if err != nil {
 		return backend.Capture{}, err
 	}
+	var reply struct {
+		Result struct {
+			Read struct {
+				Text string `json:"text"`
+			} `json:"read"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(out), &reply); err != nil {
+		return backend.Capture{}, backend.Wrapf(backend.CodeUnexpected, err, "reading the herdr answer to pane.read")
+	}
 	// Built from the row this capture already resolved through, rather than by
 	// calling ScreenMeta: the metadata comes out of the pane listing, and
-	// asking for it again would put a second subprocess on a path callers poll
+	// asking for it again would put another request on a path callers poll
 	// (§5).
-	return backend.Capture{Text: out, Meta: metaOf(row), HistoryCut: cut, HistoryCap: cap}, nil
+	return backend.Capture{Text: reply.Result.Read.Text, Meta: metaOf(row), HistoryCut: cut, HistoryCap: cap}, nil
 }
 
 // historyRequest is what a depth of history above a screen of viewport rows

@@ -1,34 +1,97 @@
 package herdr
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/husniadil/olympus/backend"
 )
+
+// oneLine is a fixture as the API socket sends it: one line of JSON.
+func oneLine(t *testing.T, fixture string) string {
+	t.Helper()
+	var line bytes.Buffer
+	if err := json.Compact(&line, []byte(fixture)); err != nil {
+		t.Fatal(err)
+	}
+	return line.String()
+}
+
+// §3.6 The reads a caller polls go over the API socket: the listing, each
+// agent's process, and a capture. A herdr process per read made one agent
+// listing with its last lines cost dozens of processes. The herdr on PATH here
+// fails, so a read that still ran it fails too.
+func TestPolledReadsRunNoHerdrProcess(t *testing.T) {
+	fakeHerdr(t, "echo ran a process >&2; exit 1")
+	var mu sync.Mutex
+	var reads []string
+	api := newFakeAPI(t, func(method string, params json.RawMessage) string {
+		switch method {
+		case "session.snapshot":
+			return oneLine(t, fixtureSnapshot)
+		case "agent.list":
+			return `{"id":"x","result":{"agents":[{"pane_id":"w1:p1","workspace_id":"w1","agent":"claude","agent_status":"idle"}]}}`
+		case "pane.process_info":
+			return `{"id":"x","result":{"process_info":{"foreground_process_group_id":4242}}}`
+		case "pane.read":
+			mu.Lock()
+			reads = append(reads, string(params))
+			mu.Unlock()
+			return `{"id":"x","result":{"type":"pane_read","read":{"text":"hello\nworld\n"}}}`
+		}
+		return `{"id":"x","error":{"code":"unknown_method","message":"unknown"}}`
+	})
+	b := New(WithSocketPath(api.path))
+	ctx := context.Background()
+
+	agents, err := b.Agents(ctx)
+	if err != nil || len(agents) != 1 || agents[0].PID != 4242 {
+		t.Fatalf("Agents = %+v, %v; want one row with pid 4242", agents, err)
+	}
+	for _, opts := range []backend.ScreenOpts{{}, {Colors: true, HistoryLines: 10}} {
+		capture, err := b.Screen(ctx, "w1:p1", opts)
+		if err != nil || capture.Text != "hello\nworld\n" {
+			t.Fatalf("Screen(%+v) = %q, %v", opts, capture.Text, err)
+		}
+	}
+	if want := `{"pane_id":"w1:p1","source":"visible","format":"text"}`; reads[0] != want {
+		t.Errorf("a visible read asked %s, want %s", reads[0], want)
+	}
+	if !strings.Contains(reads[1], `"source":"recent","lines":`) || !strings.Contains(reads[1], `"format":"ansi"`) {
+		t.Errorf("a coloured read with history asked %s", reads[1])
+	}
+}
+
+// §3.3 No server is an empty listing, and a herdr that is not installed is an
+// unavailable backend, though both leave nothing listening on the socket.
+func TestNoServerAndNoHerdrStayApartOverTheSocket(t *testing.T) {
+	b := New(WithSocketPath(shortDir(t) + "/h.sock"))
+	fakeHerdr(t, "exit 1")
+	if agents, err := b.Agents(context.Background()); err != nil || agents == nil || len(agents) != 0 {
+		t.Errorf("no server: Agents = %v, %v; want an empty list", agents, err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if _, err := b.Agents(context.Background()); backend.CodeOf(err) != backend.CodeBackendUnavailable {
+		t.Errorf("no herdr: got %v, want BACKEND_UNAVAILABLE", err)
+	}
+}
 
 // §7.5 A server that advertises pane_redraw is asked to redraw the ONE pane a
 // target resolves to, by its id. The fork-only capability had only its refusal
 // tested, so the request a supporting server receives was never checked.
-//
-// The snapshot comes from a stand-in herdr on PATH, since the backend reads it
-// with the CLI, and the request from a fake API socket.
 func TestRedrawAsksTheServerToRedrawTheResolvedPane(t *testing.T) {
-	stub := shortDir(t)
-	script := "#!/bin/sh\ncat <<'EOF'\n" + fixtureSnapshot + "\nEOF\n"
-	if err := os.WriteFile(filepath.Join(stub, "herdr"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", stub+string(os.PathListSeparator)+os.Getenv("PATH"))
-
 	var mu sync.Mutex
 	var redrawn []string
 	api := newFakeAPI(t, func(method string, params json.RawMessage) string {
 		switch method {
 		case "ping":
 			return `{"id":"x","result":{"type":"pong","version":"0.9.0+agm.4","protocol":22,"capabilities":{"pane_redraw":true}}}`
+		case "session.snapshot":
+			return oneLine(t, fixtureSnapshot)
 		case "pane.redraw":
 			var p struct {
 				PaneID string `json:"pane_id"`

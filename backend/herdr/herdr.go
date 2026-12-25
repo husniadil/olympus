@@ -614,7 +614,7 @@ func createdAt(terminalID string) int64 {
 // command to report, and failing the whole listing for it would turn an
 // ordinary race into an error.
 func (h *Herdr) foregroundCommand(ctx context.Context, paneID string) string {
-	out, err := h.run(ctx, "pane", "process-info", "--pane", paneID)
+	out, err := h.processInfo(ctx, paneID)
 	if err != nil {
 		return ""
 	}
@@ -635,6 +635,13 @@ func (h *Herdr) foregroundCommand(ctx context.Context, paneID string) string {
 		return ""
 	}
 	return processes[len(processes)-1].Name
+}
+
+// processInfo asks what runs in a pane.
+func (h *Herdr) processInfo(ctx context.Context, paneID string) (string, error) {
+	return h.ask(ctx, "pane.process_info", struct {
+		PaneID string `json:"pane_id"`
+	}{paneID})
 }
 
 // Probe answers presence, never a transport error (§3.5). A target is present
