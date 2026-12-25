@@ -987,3 +987,40 @@ func TestAControlWhosePrefixIsCutByARead(t *testing.T) {
 		t.Errorf("the session read %q after the filler, want %q", strings.TrimPrefix(string(got), filler), "world")
 	}
 }
+
+// §8.10 A client that ends while a go is under way ends the attach at once,
+// with its own status: the go was waiting for a client that has left.
+func TestAClientThatEndsDuringAGoEndsTheAttach(t *testing.T) {
+	in, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	defer in.Close()
+	defer w.Close()
+	asked := make(chan struct{})
+	attachment := backend.Attachment{
+		Cmd: exec.Command("sh", "-c", "printf painted; sleep 0.5; exit 0"),
+		Go: func(ctx context.Context, _ string, _ io.Writer, _ backend.Expect) error {
+			close(asked)
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	}
+	if _, err := w.WriteString("\x1b]olympus;go;w2\x07"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	began := time.Now()
+	code, err := engine.Attach(context.Background(), attachment,
+		engine.AttachIO{In: in, Out: discard(t)}, backend.AttachSpec{Role: backend.RoleController}, nil)
+	if code != 0 || err != nil {
+		t.Errorf("Attach returned %d, %v; want the client's own exit", code, err)
+	}
+	select {
+	case <-asked:
+	default:
+		t.Error("the go was never asked for")
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Errorf("the attach took %s to end after its client", took)
+	}
+}
