@@ -403,6 +403,11 @@ func Attach(ctx context.Context, attachment backend.Attachment, io AttachIO, spe
 			// session (behavior §8.7).
 			return
 		}
+		// A move runs under watchCtx, which the client's exit cancels. The
+		// client may end with the target it was on as the move is asked for,
+		// and waiting for it to be listed again held the attach open for the
+		// whole of forwardDrain. The failure that leaves is the exit's.
+		clientGone := func() bool { return watchCtx.Err() != nil && ctx.Err() == nil }
 		move := func(target string) {
 			if attachment.Go == nil {
 				if io.Err != nil {
@@ -410,7 +415,11 @@ func Attach(ctx context.Context, attachment backend.Attachment, io AttachIO, spe
 				}
 				return
 			}
-			if err := attachment.Go(ctx, target, tty, watch.expect); err != nil {
+			err := attachment.Go(watchCtx, target, tty, watch.expect)
+			if clientGone() {
+				return
+			}
+			if err != nil {
 				// Non-blocking: only the first failure is read, and a later
 				// one must not hang this goroutine on a full channel.
 				select {
@@ -426,7 +435,10 @@ func Attach(ctx context.Context, attachment backend.Attachment, io AttachIO, spe
 				}
 				return
 			}
-			err := attachment.Focus(ctx, target, tty, watch.expect)
+			err := attachment.Focus(watchCtx, target, tty, watch.expect)
+			if clientGone() {
+				return
+			}
 			if backend.CodeOf(err) == backend.CodeUnsupported {
 				if io.Err != nil {
 					_, _ = fmt.Fprintf(io.Err, "olympus: %v; focus ignored\n", err)

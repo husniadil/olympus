@@ -15,6 +15,12 @@ All notable changes to this project are documented here. The format follows
   go over herdr's API socket. Each ran `herdr` before, so `agents --last` ran
   four or more processes per agent and a bare attach ran two a second.
 
+### Fixed
+
+- **An attach ends with its client while a `go` or a `focus` is under way.**
+  The move waited for a client that had already left, and held the attach open
+  for up to 5 s after its last output.
+
 ## [0.40.6]
 
 ### Fixed
