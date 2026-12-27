@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -373,25 +374,44 @@ func TestAWorkspaceNobodyMadeThroughOlympusIsASession(t *testing.T) {
 	if err := json.Unmarshal([]byte(created), &reply); err != nil || reply.Result.Workspace.WorkspaceID == "" {
 		t.Fatalf("workspace create answered no workspace id: %v\n%s", err, created)
 	}
-	workspace, pane := reply.Result.Workspace, reply.Result.RootPane
-	target := workspace.WorkspaceID
+	pane := reply.Result.RootPane
+	target := reply.Result.Workspace.WorkspaceID
 
-	sessions, err := b.Sessions(ctx)
-	if err != nil {
-		t.Fatalf("Sessions: %v", err)
-	}
-	var listed bool
-	for _, s := range sessions {
-		if s.ID != target {
-			continue
+	// herdr reads the label from the directory the shell is in at that moment,
+	// so the one create answered may be gone by now. The listing is held to
+	// what herdr says on both sides of it.
+	label := func() string {
+		t.Helper()
+		var reply struct {
+			Result struct {
+				Workspace workspaceRow `json:"workspace"`
+			} `json:"result"`
 		}
-		listed = true
-		if want := displayName(workspace); s.Name != want {
-			t.Errorf("workspace %s is named %q, want its label or id %q", target, s.Name, want)
+		out := raw(t, b, "workspace", "get", target)
+		if err := json.Unmarshal([]byte(out), &reply); err != nil {
+			t.Fatalf("workspace get: %v\n%s", err, out)
 		}
+		return displayName(reply.Result.Workspace)
 	}
-	if !listed {
-		t.Fatalf("the workspace %s is not listed among %d sessions", target, len(sessions))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		before := label()
+		sessions, err := b.Sessions(ctx)
+		if err != nil {
+			t.Fatalf("Sessions: %v", err)
+		}
+		i := slices.IndexFunc(sessions, func(s backend.Session) bool { return s.ID == target })
+		if i < 0 {
+			t.Fatalf("the workspace %s is not listed among %d sessions", target, len(sessions))
+		}
+		if after := label(); before == after {
+			if sessions[i].Name != after {
+				t.Errorf("workspace %s is named %q, want its label or id %q", target, sessions[i].Name, after)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the label of %s never settled", target)
+		}
 	}
 
 	if got := b.Probe(ctx, target); got != backend.StatePresent {
