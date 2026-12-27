@@ -82,13 +82,14 @@ missing from it is as much a defect as a tool missing from the server.
 ### `attach` flags
 
 `attach` is CLI-only, so its flags have no MCP column. Not every one applies on
-every backend, and an inapplicable one is refused as `UNSUPPORTED` rather than
-ignored (behavior spec §8.7, §8.9).
+every backend, and an inapplicable one is refused rather than ignored: as
+`USAGE` where the table says usage, otherwise as `UNSUPPORTED` (behavior spec
+§8.7, §8.9).
 
 | Flag | Go option | Meaning | Backends |
 |---|---|---|---|
 | `--viewer` | `AsViewer` | Read-only: no input, no resize. | tmux, zmx; refused on meja and herdr |
-| `--keep-others` | `KeepOtherClients` | Co-attach instead of displacing prior clients. | all; herdr's session client carries a notice where it cannot be honoured, and meja, which displaces nobody, one where it is not given (§8.4); nothing to do under `--bare` on tmux |
+| `--keep-others` | `KeepOtherClients` | Do not displace prior clients. They co-attach, except that a zmx session another Olympus attach holds is `CONFLICT`, and herdr's pane client is refused on a terminal that has one (§8.4, §8.5). | all; herdr's session client carries a notice where it cannot be honoured, and meja, which displaces nobody, one where it is not given (§8.4); nothing to do under `--bare` on tmux |
 | `--client` | `WithSessionClient` | The multiplexer's own session client (sidebar, tabs, selection, scroll, copy), steered onto the target first: a workspace is focused, a tab is focused within it, a pane is zoomed within its tab (§8.10). With `--server` it attaches that named session, otherwise the server on the resolved socket. | herdr only |
 | `--bare` | `AsBare` | A plain pane, no chrome. On herdr, the session client with its chrome hidden (implies `--client`). On tmux, a throwaway view onto the session, killed when the attach ends; the target may be `<session>:<window>`. On a herdr server that advertises `client_view_focus`, the client is launched onto the target's workspace and moved by a tag of its own, and the server's focus is not steered (§8.10). | herdr, tmux |
 | `--view` | `BareViewName` | With `--bare` on tmux, the view's name, which must begin with `olympus-view-` (§17.1). A caller can then `view scroll` and `view focus` it while attached, since an attach has no channel to report a generated name back. | tmux; usage elsewhere |
@@ -259,7 +260,7 @@ never removed, only added to.
 | `SESSION_NOT_FOUND` | 3 | A target session or pane that does not exist. |
 | `BACKEND_UNAVAILABLE` | 4 | A selected backend that cannot be reached. |
 | `TIMEOUT` | 5 | An operation that did not complete or match within its budget. |
-| `CONFLICT` | 6 | A lock or attach slot held by someone else. |
+| `CONFLICT` | 6 | A lock or attach slot held by someone else, a name `new` finds taken, a tmux pane `watch` finds already piped (behavior spec §5.6), or a herdr server that is not the caller's to stop (§5 "Doctor"). |
 | `UNSUPPORTED` | 7 | A backend with no concept for the operation at all. |
 | `AGENT_BLOCKED` | 8 | A send refused because the target's agent is waiting on a person, or shows something open over its input box. Nothing was submitted: nothing was typed, or the prompt opened after typing and the terminator was never sent. |
 | `UNEXPECTED` | 1 | Anything else: Olympus broke, and retrying will not help. |
@@ -308,7 +309,7 @@ documented in the affected verb's `--help`.
 |---|---|
 | `run`, human path | The *command's own* exit code, so it composes in a pipeline like running the command directly. Infrastructure failures still use the table. |
 | `run --json` | `0` for any successful protocol run. The command's exit code is in `data.exit_code`. |
-| `attach` | The underlying attach client's code once the presence gate passes, so an exit of `3` is not necessarily `SESSION_NOT_FOUND`. |
+| `attach` | The underlying attach client's code once the presence gate passes, so an exit of `3` is not necessarily `SESSION_NOT_FOUND`. A herdr session client Olympus ended itself exits `0` when its target closed, and with the failure's own code when it could not be brought onto a target (behavior spec §8.10). |
 
 ---
 
@@ -335,11 +336,11 @@ unknown backend name is `USAGE`, not `UNEXPECTED`.
 ### The addressing environment is the MCP door's
 
 `OLYMPUS_SOCKET`, `OLYMPUS_SOCKET_PATH` and `OLYMPUS_SERVER` are read by the MCP
-door alone. The CLI honours only `OLYMPUS_BACKEND` from the environment. On the
-CLI the addressing options are the flags `--socket`, `--socket-path` and
-`--server`. `olympus mcp` refuses those flags, and `--backend`, `--zmx-dir` and
-`--no-lock` with them, as `USAGE`: the server it starts reads the environment,
-and a flag it ignored would be a silent no-op.
+door alone. For addressing, the CLI honours only `OLYMPUS_BACKEND` from the
+environment. On the CLI the addressing options are the flags `--socket`,
+`--socket-path` and `--server`. `olympus mcp` refuses those flags, and
+`--backend`, `--zmx-dir` and `--no-lock` with them, as `USAGE`: the server it
+starts reads the environment, and a flag it ignored would be a silent no-op.
 
 The Go door takes these as options to `Open`: `WithBackend`, `WithSocket`,
 `WithSocketPath`, `WithZmxDir`, `WithServer`, `WithoutLock` and `WithLockWait`.
@@ -453,6 +454,12 @@ against a session that never heard anything.
 It reports `inside: false`. A caller told "nowhere" can act on it, whereas one
 handed an error must guess whether the error meant nowhere or could-not-tell.
 
+#### A name that cannot be read
+
+On tmux, meja and herdr the name is asked of the server. Where that fails,
+`inside` is true, `session` is omitted, and a `DEGRADED` warning carries the
+failure.
+
 #### Nested leaves the address empty
 
 When `nested` is set, `backend`, `session` and `scope` are all empty. The
@@ -482,6 +489,10 @@ address delivers that reply to somebody else's terminal, silently.
 | `liveness` | The backend-owned tri-state (behavior spec §3.2). |
 | `outcome` | On `start`: `created`, `reused` or `reaped`. On `new`: `created`. |
 | `focused` | Only on herdr below 0.9.0. Marks the workspace EVERY session client on that server displays (behavior §8.10). |
+
+`start` and `new` take `--keep-corpse` (`keep_corpse`), which leaves the session
+to be inspected, `dead` set, once its command exits. Where `capabilities` does
+not report `remain_on_exit` it is `UNSUPPORTED` (behavior spec §2.7).
 
 `focused` is absent from herdr 0.9.0. There each client keeps its own view, and
 the server's focus says where the next client will land rather than what the
@@ -518,8 +529,9 @@ says what it means there in a `DEGRADED` warning, once (behavior spec §0.8).
 
 On herdr, `current_command` is populated for a listing that named a target and
 left empty for a whole-server listing. `attached` is always false there, because
-no per-terminal client count exists. `created_at` is derived from the pane's
-terminal id, which is the only creation time herdr publishes.
+no per-terminal client count exists, and on meja, which reports none.
+On herdr `created_at` is derived from the pane's terminal id, which is the only
+creation time it publishes.
 
 #### herdr: a session is a workspace, a window is a tab
 
@@ -560,7 +572,9 @@ synthesized from the session: `pane_id` is the session's name and
 spelling: `%7` on tmux, `7` on meja, `w1:p2` on herdr, the session's name on
 zmx.
 
-On tmux and meja it addresses the **session that owns the pane**, not the pane.
+On tmux and meja it addresses the **session that owns the pane**, not the pane,
+except that `focus` and `rename` on tmux act on the pane itself (behavior spec
+§2.11, §8.10).
 After a second window exists, an operation still runs against the session's
 active window. Behavior spec §10.1 explains why precision there would cost the
 write lock.
@@ -569,7 +583,8 @@ write lock.
 
 `w1:p2` acts on that pane, `w1:t2` on the pane that tab is showing, and `w1` or
 a label on the pane the workspace is showing. `stop` closes the level named,
-with everything in it.
+with everything in it, and a workspace that has linked worktree workspaces takes
+those with it (behavior spec §3.6).
 
 A herdr session may not be NAMED like any of the three ids, and creation rejects
 one that is. A workspace with an empty label is named by its id, so the shapes
@@ -591,6 +606,9 @@ An alt-screen target IS captured. Its visible grid is the only way to observe a
 full-screen application, and `alt_screen: true` tells a caller there is no
 scrollback behind it (behavior spec §5.3). A history request against such a
 target is dropped, with a warning.
+
+`--colors` (`colors` on `screen`) keeps the ANSI escapes in the text, which a
+capture otherwise drops.
 
 Both maps are always objects, never `null`, including on the zero value a
 failure returns.
@@ -631,9 +649,19 @@ The CLI returns `target` too, plus fields per verb: `submitted` on `type`,
 `paste`. This is a divergence between the doors, not a second contract to build
 on. Branch on `ok` and `target`.
 
+`type --submit` (`submit` on `type_text`) sends the terminator afterwards
+without checking that the text landed. `send --timeout` (`timeout_seconds` on
+`send_text`) is the budget of one attempt to see the text land, 5s by default.
+It is spent twice, or once on the alternate screen (behavior spec §7.4).
+
 ### Run (`run`)
 
-`{"exit_code": 0, "output": "…"}`.
+`{"exit_code": 0, "output": "…"}`. `--timeout`, or `timeout_seconds` on
+`run_command`, bounds the wait (60s by default).
+
+Where the start of the run is no longer in what the backend returns, `output`
+begins partway through it and a `DEGRADED` warning says so. `exit_code` is exact
+either way. The same holds for `poll` (behavior spec §6.2).
 
 `run` with **no target** creates a throwaway session for the run and kills it
 afterwards (behavior spec §6.10). `run --detach` with no target is a `USAGE`
@@ -682,6 +710,11 @@ exist:
 | `gone` | There was nothing to stop. |
 | `graceful` | The session took the interrupt. |
 | `killed` | It did not, and was terminated. |
+
+`--presses` (`presses`) is how many interrupts are sent first, 1 by default, and
+`--interrupt-timeout` (`interrupt_timeout_seconds`) how long they are given
+before the session is terminated, 2s by default. `--force` skips both (behavior
+spec §2.8).
 
 A caller reconciling state treats all three as "not running now". A caller
 reporting to a human wants to say which happened.
@@ -792,7 +825,8 @@ are successes.
 
 Nothing is created on the server. What comes up with it is whatever the backend
 restores of its own accord, which on herdr is the panes that session was running
-(behavior §13.4).
+(behavior §13.4). Only herdr can start one. The other backends answer
+`UNSUPPORTED`.
 
 ### Stopped server (`servers stop`)
 
@@ -800,7 +834,8 @@ restores of its own accord, which on herdr is the panes that session was running
 { "name": "work", "outcome": "killed" }
 ```
 
-`outcome` is `gone` (it was not running) or `killed`. Both are successes.
+`outcome` is `gone` (it was not running) or `killed`. Both are successes. tmux
+and herdr can stop one. zmx and meja answer `UNSUPPORTED`.
 
 ### Client row (`clients`)
 
@@ -1071,8 +1106,9 @@ they do not, because that backend's configuration directory moves with its
 socket, so the file being written is one Olympus owns. They are disclosed either
 way.
 
-`resolved.effective_options` on a server Olympus merely found is whatever that
-server was given, and is the only thing that decides how a run behaves.
+On tmux, `resolved.effective_options` on a server Olympus merely found is
+whatever that server was given, and is the only thing that decides how a run
+behaves. On herdr it is omitted there, since herdr reports no configuration.
 
 Nothing cosmetic is pinned: keybindings, prefix and theme are left alone.
 Nothing at all is pinned on a server that was already running. Behavior spec
