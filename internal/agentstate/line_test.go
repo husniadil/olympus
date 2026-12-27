@@ -68,11 +68,11 @@ func TestLineTakesTheWorkAboveANotice(t *testing.T) {
 	const work = "✽ Compositing Vampiric Complexions… (1m 16s · ↓ 1.3k tokens)"
 	for _, notice := range []string{
 		"                         1% until auto-compact", // live
-		"     (ctrl+b to run in background)", // live
+		"     (ctrl+b to run in background)",             // live
 		"       Context left until auto-compact: 12%",
 		"                              96% context used",
 		"  Context low (4% remaining) · Run /compact to compact & continue",
-		"  ⎿  Tip: Use /clear to start fresh when switching topics",
+		"  ⎿  Tip: Use /btw to ask a side question without interrupting Claude", // live
 	} {
 		screen := "⏺ Running the suite.\n\n" + work + "\n" + notice + "\n" +
 			"────────────────────────────────────────────\n❯\n" +
