@@ -869,6 +869,41 @@ second one is not free (see the size rule below). The retry polls the operation
 because the question is whether the command works yet, and asking it directly
 cannot disagree with itself.
 
+#### A client MUST NOT change under an injection
+
+Injections into one session, and the clients follows (§5.6) attach to it, MUST
+serialize through a client lock of the session's own, apart from the write lock
+(§11.1). It lives in the lock directory under a name the socket path and the
+session decide.
+
+- An injection holds it from its first attempt until any transient client is
+  gone.
+- A follow holds it while its client arrives, until the session has a client,
+  and again while its client leaves. It does NOT hold it in between.
+- Opting out of the write lock does not opt out of this one.
+
+Waiting past 10s is `CONFLICT`. A follow that is ending waits 2s, then ends its
+client anyway.
+
+The wait MUST block on the lock rather than poll for it. A poll that finds the
+lock taken again on every try starves: with eight busy writers one waited out the
+whole 10s.
+
+An interactive attach and a client Olympus did not start do not take the lock.
+Either can still drop an injection in flight on 0.0.25, which is reported and
+not retried, because whether the command ran is unknown.
+
+##### Why
+
+Through 0.0.25 meja routes a session's commands through its one current client,
+and a second client takes the session over from the first. A command in flight
+when that client leaves is answered `target client disconnected`. Measured on
+0.0.25 with eight writers on one session and no lock: 1 or 2 of 800 pastes were
+lost in most runs. A follow coming and going lost 1 or 2 of 600.
+
+The first attempt is covered too, because the client it borrows may be another
+injection's, about to be torn down.
+
 #### A transient client MUST be sized to the session's current geometry
 
 The request is the pane's current width and its height **plus one row**. meja
@@ -4196,8 +4231,8 @@ The key is the (backend, socket-or-directory, session) triple:
   would belong to whichever user ran Olympus first, refusing it to everyone
   else. A directory another user created first would put the locks in their
   hands. The
-  attach guard's directory, herdr's walk lock (§8.10), which shares the
-  lock directory, and the directory of herdr's default socket (§17.2) follow
+  attach guard's directory, herdr's walk lock (§8.10) and meja's client lock
+  (§2.10), which share the lock directory, and the directory of herdr's default socket (§17.2) follow
   the same rule. That directory's owner would choose the configuration a server
   Olympus starts reads, whose `default_shell` runs in every pane, and could put
   their own listener at the socket.
@@ -5214,6 +5249,7 @@ Olympus MUST use these and only these, and MUST NOT invent per-door variants.
 | lock file | `<backend>-<session>-<hash>.lock`, inside the lock directory | §11.1 |
 | lock directory | `<temp>/olympus-locks-<uid>`, mode 0700 | §11.1 |
 | herdr walk lock | `herdr-walk-<16 hex>.lock`, inside the lock directory | serialises the walks on one herdr server (§8.10) |
+| meja client lock | `meja-client-<16 hex>.lock`, inside the lock directory | keeps one meja session's client from changing under an injection (§2.10) |
 | attach guard pidfile | `olympus-attach-<hash>-<session>.pid` | §8.5 |
 | attach resize control | `\x1b]olympus;resize;<cols>;<rows>\x07` | §8.3 |
 | attach go control | `\x1b]olympus;go;<target>\x07` | §8.3, §8.10 |
@@ -5229,10 +5265,10 @@ Olympus MUST use these and only these, and MUST NOT invent per-door variants.
 Enumerating views (§9.5) selects on the prefix, so changing it orphans every
 view created by an older binary.
 
-#### Three names carry no `olympus-` prefix
+#### Four names carry no `olympus-` prefix
 
-- **The lock file** and **the herdr walk lock** already live inside
-  `olympus-locks-<uid>/`.
+- **The lock file**, **the herdr walk lock** and **the meja client lock** already
+  live inside `olympus-locks-<uid>/`.
 - **The run id** is embedded in a sentinel marker that carries its own prefix.
 
 Repeating the prefix would add length to a name whose length is budgeted (§2.5)
@@ -5326,6 +5362,7 @@ contract.
 | follow poll interval | 50ms | §5.6 |
 | view scroll | 10 lines, where the door has an optional amount | §9 |
 | write-lock retry interval | 25ms | §11.1 |
+| meja client-lock wait / a leaving follow's wait | 10s / 2s | §2.10 |
 
 Two are **per-attempt, not total**:
 

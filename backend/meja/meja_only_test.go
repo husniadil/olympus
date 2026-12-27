@@ -113,11 +113,7 @@ func TestARejectedNameIsUsage(t *testing.T) {
 //
 // The concurrency is ACROSS sessions, one goroutine each, and within a session
 // the pastes run in turn, as the per-session write lock runs them (§11.1).
-// Overlapping pastes into ONE session are a different case: on 0.0.25 each
-// attaches a transient client, meja routes a session's commands through its
-// one current client (§2.10), and one paste tearing its client down drops
-// another's command in flight. That race is still reachable and is recorded in
-// known-issues.md; it is not what this case is about.
+// Overlapping pastes into ONE session are TestOverlappingInjectionsIntoOneSessionAllLand.
 func TestConcurrentPastesDeliverTheirOwnText(t *testing.T) {
 	requireMeja(t)
 	b, socket := newBackend(t)
