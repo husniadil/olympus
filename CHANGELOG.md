@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.41.0]
+
 ### Changed
 
 - **meja 0.0.26 is the oldest version supported**, up from 0.0.25. It is the
@@ -13,8 +15,8 @@ All notable changes to this project are documented here. The format follows
   a session with no client fails with `BACKEND_UNAVAILABLE`, and `doctor`
   reports it as below the floor. The headless client Olympus attached for each
   send there is gone.
-- **With `--no-lock`, two sends into one meja session can interleave**, one
-  landing between the other's text and its Enter. The write lock, on unless a
+- **With `--no-lock`, two atomic sends into one meja session can interleave**,
+  one landing between the other's text and its Enter. The write lock, on unless a
   caller opts out, still prevents it.
 
 ## [0.40.11]
@@ -1745,7 +1747,8 @@ changed what the code does, not just how it is written.
   parsed as one field and was discarded, on a version well inside the supported
   range.
 
-[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.11...HEAD
+[Unreleased]: https://github.com/husniadil/olympus/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/husniadil/olympus/compare/v0.40.11...v0.41.0
 [0.40.11]: https://github.com/husniadil/olympus/compare/v0.40.10...v0.40.11
 [0.40.10]: https://github.com/husniadil/olympus/compare/v0.40.9...v0.40.10
 [0.40.9]: https://github.com/husniadil/olympus/compare/v0.40.8...v0.40.9
