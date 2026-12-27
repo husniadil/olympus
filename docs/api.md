@@ -480,7 +480,7 @@ address delivers that reply to somebody else's terminal, silently.
 | Field | Notes |
 |---|---|
 | `liveness` | The backend-owned tri-state (behavior spec §3.2). |
-| `outcome` | Only on `start`: `created`, `reused` or `reaped`. |
+| `outcome` | On `start`: `created`, `reused` or `reaped`. On `new`: `created`. |
 | `focused` | Only on herdr below 0.9.0. Marks the workspace EVERY session client on that server displays (behavior §8.10). |
 
 `focused` is absent from herdr 0.9.0. There each client keeps its own view, and
@@ -878,7 +878,7 @@ it is `[]`, never null (behavior §3.7).
 | `status_source` | Where a known status came from: `native`, the backend's own detection; `screen`, read off a capture of the pane by the agent's manifest. Omitted when the status is `unknown`, which means no evidence, never a guess. |
 | `detected_by` | How the row was found: `herdr` or `command`. |
 | `title` | Omitted where absent. |
-| `cwd` | The pane's working directory. |
+| `cwd` | The pane's working directory. On zmx it is `current_path`, with the limits of behavior spec §3.4, and can be empty. |
 | `pid` | The agent's own process where one is known. |
 | `last` | One line of the agent's own output, only when asked for. |
 | `no_input_box` | `true` on a row captured for `last` whose agent draws an input box the screen did not show: something is open over it, such as a rewind list or a picker, or it is not drawn yet (behavior spec §3.7, §7.5). Never on a `blocked` row. A natively-detecting backend may still report such a row `idle`. Omitted otherwise. |
@@ -994,7 +994,7 @@ makes that unnecessary.
 
 ```json
 {
-  "resolved": { "backend": "zmx", "reason": "default", "socket_or_dir": "/tmp/zmx-501",
+  "resolved": { "backend": "zmx", "reason": "default", "socket_or_dir": "",
                 "pinned": false },
   "backends": [
     { "name": "zmx", "installed": true, "version": "0.6.0", "floor": "0.6.0",
@@ -1037,10 +1037,10 @@ makes that unnecessary.
 |---|---|
 | `backend` | The resolved backend. |
 | `reason` | The resolution rule that applied: `flag`, `env`, `default` or `fallback`. This satisfies the disclosure requirement of behavior spec §0.4. |
-| `socket_or_dir` | The socket or directory that answers. |
+| `socket_or_dir` | The socket or directory that answers. Empty on zmx where neither `--zmx-dir` nor `ZMX_DIR` names one. |
 | `pinned` | Whether the server answering right now is one Olympus started and pinned options on. |
 | `effective_options` | What the managed options are actually set to on that server. Omitted when empty. |
-| `problem` | Why the resolved server could not be asked. Omitted when empty. |
+| `problem` | Why no backend resolved, or why the addressing options given were refused. Omitted when empty. |
 
 #### A backend entry
 
@@ -1198,8 +1198,9 @@ the envelope (§2), so there is one shape rather than two.
 nothing is installed is useless at exactly the moment it is most needed
 (behavior §0.6).
 
-Every default in behavior §17.3 is a constant in this package, read by the CLI
-and MCP doors rather than redeclared by them.
+The size, run, wait, verify, scroll and lock-wait defaults in behavior §17.3 are
+constants in this package, read by the CLI and MCP doors rather than redeclared
+by them.
 
 ---
 
