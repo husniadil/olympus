@@ -249,6 +249,7 @@ func TestAClientTagIsUsageOutsideABareHerdrAttach(t *testing.T) {
 		{"plain on herdr", backend.Herdr, []AttachOption{BareClientTag("mine")}},
 		{"a control character on herdr", backend.Herdr, []AttachOption{AsBare(), BareClientTag("a\x1bb")}},
 		{"129 bytes on herdr", backend.Herdr, []AttachOption{AsBare(), BareClientTag(strings.Repeat("t", 129))}},
+		{"an empty tag on herdr", backend.Herdr, []AttachOption{AsBare(), BareClientTag("")}},
 	}
 	for _, c := range cases {
 		ol := fakeOlympus(&fakeBackend{caps: backend.Capabilities{Backend: c.be}})

@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/husniadil/olympus"
 	"github.com/husniadil/olympus/backend"
+	"github.com/husniadil/olympus/internal/cli"
 )
 
 // §13.5 `clients` is a verb on every backend and answers UNSUPPORTED where
@@ -38,6 +40,9 @@ func TestClientsIsRefusedWhereItCannotAnswer(t *testing.T) {
 	if e := bad.envelope(t); e.Error == nil || e.Error.Code != backend.CodeUsage {
 		t.Errorf("clients --tag with a control character is %v, want USAGE", e.Error)
 	}
+	if empty := run(t, append(flags, "clients", "--tag", "", "--json")...); empty.code != 2 {
+		t.Errorf("clients with an empty --tag exits %d, want 2 (USAGE)\n%s%s", empty.code, empty.stdout, empty.stderr)
+	}
 }
 
 // §8.10 `attach --client-tag` names the client a bare attach launches on a
@@ -52,8 +57,15 @@ func TestAttachClientTagIsUsageWhereNoTaggedClientIsLaunched(t *testing.T) {
 	for _, args := range [][]string{
 		{"attach", "--bare", "--client-tag", "mine", session},
 		{"attach", "--client-tag", "mine", session},
+		{"attach", "--bare", "--client-tag", "", session},
 	} {
-		got := run(t, append(flags, args...)...)
+		// Bounded: a tag that is not refused attaches, and waits for a client
+		// nobody ends.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		var out, errOut bytes.Buffer
+		code := cli.Execute(ctx, append(flags, args...), &out, &errOut, strings.NewReader(""))
+		cancel()
+		got := result{code: code, stdout: out.String(), stderr: errOut.String()}
 		if got.code != 2 {
 			t.Errorf("`%s` on tmux exits %d, want 2 (USAGE)\n%s%s", strings.Join(args, " "), got.code, got.stdout, got.stderr)
 		}

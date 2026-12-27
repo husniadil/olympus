@@ -172,6 +172,9 @@ type AttachSpec struct {
 	// launched: any backend but herdr, an attach that is not bare, and a
 	// server that does not move one client's view.
 	ClientTag string
+	// ClientTagGiven says a caller gave ClientTag, so an empty one is refused
+	// rather than read as none.
+	ClientTagGiven bool
 }
 
 // An Attachment is what to run in order to be attached, not something already

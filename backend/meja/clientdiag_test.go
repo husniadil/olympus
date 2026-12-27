@@ -194,3 +194,51 @@ func TestARealGiveUpCarriesTheEvidence(t *testing.T) {
 	}
 	t.Logf("give-up error as an operator would read it:\n%s", got)
 }
+
+// The evidence tells a client that exited from one still attached. An exited
+// process nobody has waited on is a zombie, which a signal reaches as it would
+// a live one.
+func TestTheEvidenceSaysWhetherTheClientExited(t *testing.T) {
+	if _, err := exec.LookPath("meja"); err != nil {
+		t.Skip("meja is not installed")
+	}
+	dir, err := os.MkdirTemp(os.TempDir(), "olym")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "m.sock")
+	t.Cleanup(func() { _ = exec.Command("meja", "-S", socket, "kill-server").Run() })
+	m := New(WithSocketPath(socket))
+	ctx := context.Background()
+
+	// No server on the socket yet, so this client has nothing to attach to.
+	dead, err := m.attachTransient(ctx, "nobody")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dead.stop()
+	deadline := time.Now().Add(5 * time.Second)
+	for !dead.evidence().Exited {
+		if time.Now().After(deadline) {
+			t.Fatalf("a client with no server to attach to reads as running: %+v", dead.evidence())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := dead.evidence().Wait; got != "exit status 1" {
+		t.Errorf("the exited client's status is %q, want exit status 1", got)
+	}
+
+	if _, err := m.Create(ctx, backend.CreateSpec{Name: "live", Dir: dir, Cols: 80, Rows: 24}); err != nil {
+		t.Fatal(err)
+	}
+	live, err := m.attachTransient(ctx, "live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.stop()
+	time.Sleep(500 * time.Millisecond)
+	if ev := live.evidence(); ev.Exited {
+		t.Errorf("an attached client reads as exited: %+v", ev)
+	}
+}

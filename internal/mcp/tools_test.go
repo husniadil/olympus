@@ -674,6 +674,19 @@ func TestStatusIntervalAndScrollLinesMatchTheCLI(t *testing.T) {
 	w.callTool(t, "scroll_view", map[string]any{"view": view})
 }
 
+// §13.5: an empty tag is one the caller gave, and it is refused before the
+// backend is asked, so it is USAGE even on tmux, which lists no clients.
+func TestListClientsRefusesAnEmptyTag(t *testing.T) {
+	isolate(t)
+	w := newWire(t)
+	if text := w.callToolExpectingError(t, "list_clients", map[string]any{}); !strings.Contains(text, "UNSUPPORTED") {
+		t.Errorf("list_clients without a tag failed with %q, want UNSUPPORTED", text)
+	}
+	if text := w.callToolExpectingError(t, "list_clients", map[string]any{"tag": ""}); !strings.Contains(text, "USAGE") {
+		t.Errorf("list_clients with an empty tag failed with %q, want USAGE", text)
+	}
+}
+
 // api §2: a failure names the backend that answered, since that is when
 // knowing which one did matters most. The structured content of a tool error
 // used to carry an empty backend even after one had resolved.

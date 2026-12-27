@@ -287,6 +287,51 @@ func liveBackend(t *testing.T) *Herdr {
 	return b
 }
 
+// §17.5 The configuration file is Olympus's only where Olympus wrote it. One the
+// caller put there is left alone, so its values are not reported as pins.
+func TestACallersOwnConfigurationIsNotReportedAsPinned(t *testing.T) {
+	if testing.Short() {
+		t.Skip("driving a real multiplexer; run `make test-full` for this")
+	}
+	requireHerdrRunnable(t)
+	b := New(WithSocketPath(filepath.Join(shortDir(t), "h.sock")))
+	if err := os.MkdirAll(filepath.Dir(b.managedConfigPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b.managedConfigPath(), []byte("[update]\nversion_check = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := b.ensureServer(ctx); err != nil {
+		t.Fatalf("starting a private server: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := b.Stop(context.Background()); err != nil {
+			t.Errorf("stopping the test server at %s: %v", b.Scope(), err)
+		}
+	})
+	if got, pinned, err := b.EffectiveOptions(ctx); err != nil || pinned || len(got) != 0 {
+		t.Errorf("with the caller's own configuration EffectiveOptions = %v, %v, %v; want nothing, not pinned", got, pinned, err)
+	}
+
+	// Olympus's own file is still its own once a caller adds to it.
+	own := liveBackend(t)
+	f, err := os.OpenFile(own.managedConfigPath(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("\n[keys]\nprefix = \"alt+a\"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, pinned, err := own.EffectiveOptions(ctx); err != nil || !pinned || len(got) != 2 {
+		t.Errorf("with Olympus's own configuration EffectiveOptions = %v, %v, %v; want both pins", got, pinned, err)
+	}
+}
+
 // raw runs a herdr command against a backend's server, the way something that
 // is not Olympus would.
 func raw(t *testing.T, b *Herdr, args ...string) string {

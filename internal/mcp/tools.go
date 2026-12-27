@@ -270,7 +270,7 @@ type envParams struct {
 type emptyParams struct{}
 
 type clientsParams struct {
-	Tag string `json:"tag,omitempty" jsonschema:"only the client carrying this tag, the one a bare attach was given with --client-tag; not found when no client carries it"`
+	Tag *string `json:"tag,omitempty" jsonschema:"only the client carrying this tag, the one a bare attach was given with --client-tag; not found when no client carries it"`
 }
 
 type agentsParams struct {
@@ -632,7 +632,7 @@ func register(s *sdk.Server) {
 			return view, nil, err
 		})
 
-	addTool(s, "scroll_view", "Scroll a view back into its history, leaving its base untouched.",
+	addTool(s, "scroll_view", "Scroll a view back into its history. The scroll position is shared with the base, so the base and its other views scroll too.",
 		func(ctx context.Context, ol *olympus.Olympus, in scrollParams) (acknowledged, []olympus.Warning, error) {
 			lines := olympus.DefaultScrollLines
 			if in.Lines != nil {
@@ -693,8 +693,8 @@ func register(s *sdk.Server) {
 	addTool(s, "list_clients", "List the clients attached to the server and what each shows: its id and tag, the session, window and pane it is on (on herdr a workspace, a tab and a pane, each a target), whether that window is zoomed, and whether the client has applied its view. It answers which workspace, tab and pane a person's client is on right now, including a pane they focused with the client's own keys. Give tag for the one client carrying it; none carrying it is SESSION_NOT_FOUND. Only a herdr server that advertises client_view_focus reports this; every other backend and server is UNSUPPORTED. zoomed and view_applied are omitted where the server does not report them.",
 		func(ctx context.Context, ol *olympus.Olympus, in clientsParams) ([]backend.Client, []olympus.Warning, error) {
 			var opts []olympus.ClientsOption
-			if in.Tag != "" {
-				opts = append(opts, olympus.WithClientTag(in.Tag))
+			if in.Tag != nil {
+				opts = append(opts, olympus.WithClientTag(*in.Tag))
 			}
 			clients, err := ol.Clients(ctx, opts...)
 			if clients == nil {

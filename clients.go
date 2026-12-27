@@ -9,14 +9,16 @@ import (
 // A ClientsOption narrows the client listing.
 type ClientsOption func(*clientsOpts)
 
-type clientsOpts struct{ tag string }
+// tag is nil when none was given: an empty tag is one a caller gave, and no
+// server holds it.
+type clientsOpts struct{ tag *string }
 
 // WithClientTag narrows the listing to the client carrying a tag: the one a
 // caller gave its own bare attach with BareClientTag. No client carrying it
 // on a running server is not-found, so a caller can tell "my client is not
 // there" from "it is there, showing nothing". No server running is still the
 // empty listing (api §5).
-func WithClientTag(tag string) ClientsOption { return func(o *clientsOpts) { o.tag = tag } }
+func WithClientTag(tag string) ClientsOption { return func(o *clientsOpts) { o.tag = &tag } }
 
 // Clients lists the clients attached to the server this handle addresses, and
 // what each shows: the session, window and pane (behavior §13.5).
@@ -30,8 +32,8 @@ func (o *Olympus) Clients(ctx context.Context, opts ...ClientsOption) ([]backend
 	for _, opt := range opts {
 		opt(&options)
 	}
-	if options.tag != "" {
-		if err := backend.CheckClientTag(options.tag); err != nil {
+	if options.tag != nil {
+		if err := backend.CheckClientTag(*options.tag); err != nil {
 			return nil, err
 		}
 	}
@@ -49,14 +51,14 @@ func (o *Olympus) Clients(ctx context.Context, opts ...ClientsOption) ([]backend
 	if clients == nil {
 		return []backend.Client{}, nil
 	}
-	if options.tag == "" {
+	if options.tag == nil {
 		return clients, nil
 	}
 	for _, c := range clients {
-		if c.Tag == options.tag {
+		if c.Tag == *options.tag {
 			return []backend.Client{c}, nil
 		}
 	}
 	return nil, backend.Errorf(backend.CodeSessionNotFound,
-		"no client tagged %q on this %s server", options.tag, o.resolution.Backend)
+		"no client tagged %q on this %s server", *options.tag, o.resolution.Backend)
 }

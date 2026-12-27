@@ -1108,7 +1108,9 @@ way.
 
 On tmux, `resolved.effective_options` on a server Olympus merely found is
 whatever that server was given, and is the only thing that decides how a run
-behaves. On herdr it is omitted there, since herdr reports no configuration.
+behaves. On herdr it is omitted there, since herdr reports no configuration, and
+so is it on a server started with a `config.toml` the caller put in that
+directory: `pinned` is `false` for both.
 
 Nothing cosmetic is pinned: keybindings, prefix and theme are left alone.
 Nothing at all is pinned on a server that was already running. Behavior spec

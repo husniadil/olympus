@@ -29,7 +29,7 @@ func (a *App) clientsCmd() *cobra.Command {
 			defer ol.Close()
 
 			var opts []olympus.ClientsOption
-			if tag != "" {
+			if cmd.Flags().Changed("tag") {
 				opts = append(opts, olympus.WithClientTag(tag))
 			}
 			clients, err := ol.Clients(cmd.Context(), opts...)
