@@ -15,6 +15,7 @@ import (
 type attachFlags struct {
 	viewer, keepOthers, client, bare, noMouse bool
 	viewName, clientTag                       string
+	clientTagGiven                            bool
 	cols, rows                                int
 }
 
@@ -40,7 +41,7 @@ func (f attachFlags) options() []olympus.AttachOption {
 	if f.noMouse {
 		opts = append(opts, olympus.BareWithoutMouse())
 	}
-	if f.clientTag != "" {
+	if f.clientTagGiven {
 		opts = append(opts, olympus.BareClientTag(f.clientTag))
 	}
 	if f.cols > 0 || f.rows > 0 {
@@ -89,6 +90,7 @@ func (a *App) attachCmd() *cobra.Command {
 					"attach hands this terminal to the session, so it has no --json form: "+
 						"drop --json to attach, or use `info` to ask about the session instead")
 			}
+			f.clientTagGiven = cmd.Flags().Changed("client-tag")
 			opts := f.options()
 
 			in, _ := a.In.(*os.File)

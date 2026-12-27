@@ -181,7 +181,8 @@ func (t *Tmux) windowIndex(ctx context.Context, base, window string) (string, er
 	return "", backend.Errorf(backend.CodeSessionNotFound, "session %s has no window %s", base, window)
 }
 
-// ScrollView scrolls a view into its history, leaving the base untouched.
+// ScrollView scrolls a view into its history. The scroll position is shared,
+// so the base and its other views move with it (§9.2).
 //
 // Positive lines scroll up into scrollback, negative back toward the live tail.
 // Scrolling past either end is clamped by tmux and leaves the pane in copy

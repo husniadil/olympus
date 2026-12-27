@@ -295,6 +295,26 @@ func TestTheToolSurfaceIsPinned(t *testing.T) {
 	}
 }
 
+// §9.2 A view shares its scroll position with its base, so the tool that scrolls
+// one says the base moves too.
+func TestScrollViewSaysTheBaseScrollsToo(t *testing.T) {
+	w := newWire(t)
+	listed := resultOf(t, w.call("tools/list", map[string]any{"_meta": modernMeta(modernVersion)}))
+	tools, _ := listed["tools"].([]any)
+	for _, entry := range tools {
+		tool, _ := entry.(map[string]any)
+		if tool["name"] != "scroll_view" {
+			continue
+		}
+		description, _ := tool["description"].(string)
+		if !strings.Contains(description, "shared with the base") {
+			t.Errorf("scroll_view is described as %q, which does not say the base scrolls too", description)
+		}
+		return
+	}
+	t.Fatal("scroll_view is not listed")
+}
+
 // Every tool must describe itself, or a client choosing between them is
 // guessing from the name alone.
 func TestEveryToolIsDescribed(t *testing.T) {

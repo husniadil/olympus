@@ -249,7 +249,11 @@ func (h *Herdr) EffectiveOptions(ctx context.Context) (map[string]string, bool, 
 	if !h.serverAnswers(ctx) {
 		return nil, false, nil
 	}
-	if _, err := os.Stat(h.managedConfigPath()); err != nil {
+	// Olympus's own text at the head of the file is the record. A caller may add
+	// to it, and one who put their own file there chose its values, which
+	// herdr reports nowhere.
+	written, err := os.ReadFile(h.managedConfigPath())
+	if err != nil || !strings.HasPrefix(string(written), managedConfig) {
 		return nil, false, nil
 	}
 	return ManagedConfig(), true, nil

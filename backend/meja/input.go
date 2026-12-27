@@ -142,7 +142,13 @@ func (m *Meja) attachTransient(ctx context.Context, target string) (*transient, 
 		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "attaching a client to %s", target)
 	}
 
-	c := &transient{cmd: cmd, pty: f, target: target}
+	c := &transient{cmd: cmd, pty: f, target: target, exited: make(chan struct{})}
+	// Waited on from the start: until something does, a client that exited is a
+	// zombie, which answers a signal as a live process would.
+	go func() {
+		_ = cmd.Wait()
+		close(c.exited)
+	}()
 	// Drained, not ignored: a client whose output nobody reads fills its pipe
 	// and blocks the server rendering to it. The tail is now KEPT while it is
 	// drained — bounded, so a long-lived client cannot grow it — because
@@ -157,6 +163,8 @@ type transient struct {
 	cmd    *exec.Cmd
 	pty    *os.File
 	target string
+	// exited closes once the process has been waited on.
+	exited chan struct{}
 
 	mu   sync.Mutex
 	seen []byte
@@ -191,12 +199,11 @@ func (c *transient) evidence() clientEvidence {
 
 	ev := clientEvidence{Output: output}
 
-	// ProcessState is non-nil only once the process has been waited on, and
-	// nothing waits on it before teardown — so a signal-0 probe is what
-	// distinguishes a live client from a dead one here.
-	if err := c.cmd.Process.Signal(syscall.Signal(0)); err != nil {
+	select {
+	case <-c.exited:
 		ev.Exited = true
-		ev.Wait = err.Error()
+		ev.Wait = c.cmd.ProcessState.String()
+	default:
 	}
 
 	return ev
@@ -205,7 +212,7 @@ func (c *transient) evidence() clientEvidence {
 func (c *transient) stop() {
 	_ = c.pty.Close()
 	_ = c.cmd.Process.Kill()
-	_, _ = c.cmd.Process.Wait()
+	<-c.exited
 }
 
 // paneSize reads the session's current geometry, falling back to a default.

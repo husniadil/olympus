@@ -84,7 +84,8 @@ func (o *Olympus) CreateView(ctx context.Context, base string, opts ...ViewOptio
 	return o.backend.CreateView(ctx, resolved, spec)
 }
 
-// ScrollView moves a view back into its history, leaving its base untouched.
+// ScrollView moves a view back into its history. The scroll position is
+// shared, so its base and the base's other views move with it (behavior §9.2).
 //
 // The view is resolved like every other target (behavior §10). A view is a
 // session, so a caller holding its pane id can address it the way they address

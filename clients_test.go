@@ -72,6 +72,9 @@ func TestAClientTagFilterAnswersThatClientOrNotFound(t *testing.T) {
 	if _, err := ol.Clients(ctx, WithClientTag("bad\ttag")); backend.CodeOf(err) != backend.CodeUsage {
 		t.Errorf("a tag with a control character is %q (%v), want %q", backend.CodeOf(err), err, backend.CodeUsage)
 	}
+	if _, err := ol.Clients(ctx, WithClientTag("")); backend.CodeOf(err) != backend.CodeUsage {
+		t.Errorf("an empty tag is %q (%v), want %q", backend.CodeOf(err), err, backend.CodeUsage)
+	}
 	if fake.asked != before {
 		t.Error("the server was asked for its clients under a tag it could never hold")
 	}

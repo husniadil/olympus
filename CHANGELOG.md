@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **An empty client tag is `USAGE`.** `clients --tag ""` listed every client,
+  and `attach --client-tag ""` launched one under a generated tag.
+- **`doctor` no longer claims a herdr configuration the caller wrote.** With a
+  `config.toml` of the caller's own beside the socket it reported Olympus's pins
+  as in force, whatever that file set.
+- **A meja client that exited is reported as exited.** The error for a client
+  that never became usable always said it was still running.
+- **`scroll_view` says the base scrolls too.** Its description said the base was
+  left untouched.
+
 ## [0.40.8]
 
 ### Fixed

@@ -98,7 +98,7 @@ func BareWithoutMouse() AttachOption {
 // that is not bare, a server without the capability, a malformed tag — is
 // refused as usage before a client exists.
 func BareClientTag(tag string) AttachOption {
-	return func(s *backend.AttachSpec) { s.ClientTag = tag }
+	return func(s *backend.AttachSpec) { s.ClientTag, s.ClientTagGiven = tag, true }
 }
 
 // splitBareTarget separates `<session>:<window>` for a bare attach on tmux. The
@@ -137,7 +137,7 @@ func (s *Session) Attach(ctx context.Context, in, out *os.File, errOut *os.File,
 		return 0, backend.Errorf(backend.CodeUsage,
 			"a view name and mouse setting apply to a bare attach on tmux only, which is the one that creates a view")
 	}
-	if spec.ClientTag != "" {
+	if spec.ClientTagGiven {
 		// Only a bare attach on herdr launches a tagged client. Refused
 		// rather than ignored: a caller that then asks where its client is
 		// would look for a name nobody carries. Whether the server can take
