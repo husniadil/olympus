@@ -2,7 +2,10 @@ package meja_test
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -107,4 +110,31 @@ func TestAFollowComingAndGoingDropsNoInjection(t *testing.T) {
 	if lost > 0 {
 		t.Errorf("%d of %d pastes failed while a follow came and went", lost, rounds)
 	}
+}
+
+// §11.1 A lock directory Olympus refuses fails the writes that need it, never a
+// read, so following still works.
+func TestAFollowNeedsNoLockDirectory(t *testing.T) {
+	requireMeja(t)
+	b, _ := newBackend(t)
+	ctx := context.Background()
+	if _, err := b.Create(ctx, backend.CreateSpec{Name: "one", Dir: t.TempDir(), Cols: 80, Rows: 24, Command: []string{"cat"}}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	tmp := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmp, fmt.Sprintf("olympus-locks-%d", os.Getuid())), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
+	if err := b.Type(ctx, "one", "x"); backend.CodeOf(err) != backend.CodeUnexpected {
+		t.Errorf("typing with the lock directory refused reports %v, want UNEXPECTED", err)
+	}
+	stream, err := b.Follow(ctx, "one")
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if _, err := stream.Read(make([]byte, 1)); err != nil {
+		t.Errorf("the stream carries nothing: %v", err)
+	}
+	_ = stream.Close()
 }
