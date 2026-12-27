@@ -136,11 +136,10 @@ func clientGone(err error) bool {
 // attachTransient brings up a headless client and returns its teardown.
 //
 // It attaches at the session's CURRENT size, plus one row. meja sizes a session
-// to its smallest client and does NOT restore the size when that client leaves,
-// so a client of any other size silently and permanently reshapes the terminal
-// of whoever else is attached. Measured: a human at 200x50 gives a 200x49 pane;
-// a client at 80x24 shrinks it to 80x23 and it stays there after that client
-// exits. The extra row is meja's status bar, which is subtracted from every
+// to its one client and does NOT restore the size when that client leaves, so a
+// client of any other size silently and permanently reshapes the session.
+// Measured: a human at 200x50 gives a 200x49 pane; a client at 80x24 shrinks it
+// to 80x23 and it stays there after that client exits. The extra row is meja's status bar, which is subtracted from every
 // client's height.
 func (m *Meja) attachTransient(ctx context.Context, target string) (*transient, error) {
 	cols, rows := m.paneSize(ctx, target)

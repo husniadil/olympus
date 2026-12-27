@@ -912,11 +912,11 @@ measures as leaving the geometry untouched.
 
 ##### Why
 
-meja sizes a session to its SMALLEST client and does NOT restore the size when
+meja sizes a session to its one client (§8.4) and does NOT restore the size when
 that client leaves. Measured: a human attached at 200x50 gives a 200x49 pane; a
 client attaching at 80x24 shrinks it to 80x23, and it stays there after that
-client exits. A driving client of the wrong size reshapes somebody else's
-terminal, silently and permanently.
+client exits. A driving client of the wrong size reshapes the session, silently
+and permanently.
 
 #### A refusal is not absence
 
@@ -3065,7 +3065,7 @@ A new attach takes over from prior clients on every backend, mirroring
 |---|---|
 | tmux | `-d` in the attach argv; tmux's client detaches the prior one |
 | zmx | a guard and a sweep (§8.5) |
-| meja | none |
+| meja | its own: a new client ends the last |
 | herdr | the backend's own takeover |
 
 #### tmux
@@ -3076,10 +3076,15 @@ has no equivalent for.
 
 #### meja
 
-There is no displacement of any kind. A prior client stays attached, and meja
-sizes the session to its smallest client, so the new attach may reshape what
-everyone else sees. An attach that asked to supersede succeeds and MUST carry a
-notice saying it did not. Silence would read as a supersession that happened.
+meja keeps one client per session. A new one ends the last, which exits 0 after
+printing `session taken over by another client`, and the session takes the new
+one's size. Measured on 0.0.25 and 0.0.31.
+
+So a superseding attach needs nothing, and opting out cannot be honoured. An
+attach that opted out succeeds and MUST carry a notice saying so. Silence would
+read as a prior client that stayed.
+
+A follow attaches a client too (§5.6), so it ends a prior client the same way.
 
 #### herdr
 

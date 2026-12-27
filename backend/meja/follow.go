@@ -26,7 +26,8 @@ import (
 // two reads, and a follow that silently loses output is worse than none.
 //
 // The client is sized to the session's current geometry so that following
-// cannot reshape a terminal somebody else is sitting in — see attachTransient.
+// cannot reshape the session — see attachTransient. It does end any client
+// already on the session, a person's included: meja keeps one (§8.4).
 func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error) {
 	// Probed first, so following nothing is not-found rather than a stream that
 	// simply never produces anything (§10).
@@ -97,9 +98,8 @@ func (m *Meja) dismiss(target string, cmd *exec.Cmd) error {
 
 // A followClient is the tap and the client that produces it, closed together.
 //
-// Both are needed: closing only the PTY leaves a client attached, and meja
-// sizes a session to its smallest client, so a leaked one keeps a session
-// shaped by a follow that ended long ago.
+// Both are needed: closing only the PTY leaves a client attached, and a leaked
+// one stays the session's client after its follow ended.
 type followClient struct {
 	pty     *os.File
 	cmd     *exec.Cmd
