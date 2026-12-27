@@ -36,6 +36,12 @@ func Run(m *testing.M) int {
 		return 1
 	}
 	defer os.RemoveAll(home)
+	// With no startup file in HOME, zsh can open a pane on its new-user setup,
+	// which takes the first key a test sends.
+	if err := os.WriteFile(filepath.Join(home, ".zshrc"), nil, 0o600); err != nil {
+		fmt.Fprintf(os.Stderr, "writing the test HOME's .zshrc: %v\n", err)
+		return 1
+	}
 	os.Setenv("HOME", home)
 	os.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	os.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
