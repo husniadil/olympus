@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
 - **`watch` on meja no longer ends the client on the session.** It detached
   whoever was attached. It now fails with `CONFLICT` and leaves them be, and so
   does a second `watch` on one session.
+- **A cancelled attach on meja frees the session at once.** Its client was
+  killed, and meja listed it as attached for about six seconds more.
 
 ## [0.40.10]
 

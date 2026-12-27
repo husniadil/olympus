@@ -529,7 +529,7 @@ says what it means there in a `DEGRADED` warning, once (behavior spec §0.8).
 
 On herdr, `current_command` is populated for a listing that named a target and
 left empty for a whole-server listing. `attached` is always false there, because
-no per-terminal client count exists, and on meja, which reports none.
+no per-terminal client count exists, and on meja, where only the printed session list says it.
 On herdr `created_at` is derived from the pane's terminal id, which is the only
 creation time it publishes.
 

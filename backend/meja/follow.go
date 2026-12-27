@@ -2,7 +2,6 @@ package meja
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -20,7 +19,7 @@ import (
 //
 // meja has no output tap — no pipe-pane, no streaming command — but it does not
 // need one: a client IS the tap. Everything the session renders is written to
-// every attached client, so a headless client of our own, whose PTY we hand
+// the attached client, so a headless client of our own, whose PTY we hand
 // back, is a faithful copy of the stream rather than a reconstruction of it.
 //
 // What arrives is the RENDERED stream, escape sequences and all, which is the
@@ -126,17 +125,13 @@ func (m *Meja) attached(ctx context.Context, target string) (bool, error) {
 	return false, backend.Errorf(backend.CodeUnexpected, "meja does not say whether %s has a client:\n%s", target, out)
 }
 
-// awaitClient waits for the session to have a client, up to clientWait.
-//
-// It asks with an input command that can deliver nothing, a paste of a buffer
-// that does not exist: refused for want of a client until one is attached, and
-// for want of the buffer after. A meja that needs no client answers the second
-// at once. A client that never comes is left for the stream to report.
+// awaitClient waits for the session to list a client, up to clientWait, so that
+// whoever takes the client lock next finds this one. A client that never comes
+// is left for the stream to report.
 func (m *Meja) awaitClient(ctx context.Context, target string) {
-	name := fmt.Sprintf("olympus-%d-%d", os.Getpid(), buffers.Add(1))
 	deadline := time.Now().Add(clientWait)
 	for time.Now().Before(deadline) {
-		if _, err := m.run(ctx, nil, "paste-buffer", "-b", name, "-t", target); !needsClient(err) {
+		if attached, err := m.attached(ctx, target); err == nil && attached {
 			return
 		}
 		select {

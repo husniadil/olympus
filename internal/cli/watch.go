@@ -14,6 +14,7 @@ func (a *App) watchCmd() *cobra.Command {
 		Long: "Follow a session's output as it is produced, until you interrupt it or the session ends." +
 			"\n\nThis is not `screen` in a loop: a capture shows the pane as it looks now, so anything printed and scrolled past between two captures is gone. Watching taps the output stream instead." +
 			"\n\nWhat comes out is raw terminal output, escape sequences included — it is a stream, not a picture. Use `screen` for a picture and `wait` to match on content." +
+			"\n\nOn meja this is refused with CONFLICT while the session has a client attached: meja keeps one per session, so watching would end that one." +
 			"\n\nThere is no --json for this: it is a stream, and wrapping it in an envelope would mean buffering it until it ends.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

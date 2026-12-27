@@ -865,8 +865,8 @@ A CLI process runs once and exits, so there is nowhere to keep a durable client.
 A process that outlived the command to hold one would be the daemon §6.7 rules
 out.
 
-A session a human is already sitting in has a client, and joining it with a
-second one is not free (see the size rule below). The retry polls the operation
+A session a human is already sitting in has a client, and a second one would end
+it (§8.4). The retry polls the operation
 because the question is whether the command works yet, and asking it directly
 cannot disagree with itself.
 
@@ -934,7 +934,7 @@ missing: the session is there, and the client Olympus needed was not.
 #### Following needs no output tap
 
 meja has no `pipe-pane` equivalent, but everything a session renders is written
-to every attached client. A headless client whose PTY is handed back is a copy
+to the attached client. A headless client whose PTY is handed back is a copy
 of the stream rather than a reconstruction of it.
 
 Polling a capture instead would be a different thing under the same name. It
