@@ -157,6 +157,7 @@ injection can still cause the disconnect.
 
 The client's output and whether its process was alive are captured at the
 moment of failure and carried into the error (`backend/meja/clientdiag.go`), so
-the next burst reports its own evidence. The server's side cannot be captured:
-meja has no verb that lists clients, and `#{session_attached}` comes back
-unsubstituted.
+the next burst reports its own evidence. Of the server's side only
+whether the session has a client can be read, from the `STATUS` column of
+`list-sessions`. meja has no verb that lists clients, and
+`#{session_attached}` comes back unsubstituted.

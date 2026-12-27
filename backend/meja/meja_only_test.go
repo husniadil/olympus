@@ -195,6 +195,91 @@ func TestFollowingAnOccupiedSessionIsRefused(t *testing.T) {
 	_ = again.Close()
 }
 
+// §5.6: of follows started together, one gets the session and the rest are
+// refused. A follow that returned before meja listed its client let the next
+// one in, which ended it.
+func TestFollowsStartedTogetherLeaveOneFollowing(t *testing.T) {
+	requireMeja(t)
+	// A client slow to arrive, which is what opens the gap.
+	real, err := exec.LookPath("meja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slow := t.TempDir()
+	script := "#!/bin/sh\ncase \" $* \" in *\" attach \"*) sleep 0.3 ;; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(slow, "meja"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", slow+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	b, _ := newBackend(t)
+	ctx := t.Context()
+	if _, err := b.Create(ctx, backend.CreateSpec{Name: "one", Dir: t.TempDir(), Cols: 80, Rows: 24, Command: []string{"cat"}}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	for round := range 2 {
+		const n = 3
+		streams := make(chan io.ReadCloser, n)
+		var wg sync.WaitGroup
+		for range n {
+			wg.Go(func() {
+				stream, err := b.Follow(ctx, "one")
+				if err == nil {
+					streams <- stream
+				} else if backend.CodeOf(err) != backend.CodeConflict {
+					t.Errorf("round %d: Follow reports %v, want CONFLICT", round, err)
+				}
+			})
+		}
+		wg.Wait()
+		close(streams)
+		if len(streams) != 1 {
+			t.Errorf("round %d: %d follows got the session, want 1", round, len(streams))
+		}
+		for stream := range streams {
+			_ = stream.Close()
+		}
+	}
+}
+
+// §2.10: a cancelled attach is asked to leave. Killed, it would stay the
+// session's client for seconds, and the follow after it would be refused.
+func TestACancelledAttachFreesTheSession(t *testing.T) {
+	requireMeja(t)
+	b, socket := newBackend(t)
+	if _, err := b.Create(t.Context(), backend.CreateSpec{Name: "one", Dir: t.TempDir(), Cols: 80, Rows: 24, Command: []string{"cat"}}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	att, err := b.Attach(ctx, "one", backend.AttachSpec{Role: backend.RoleController, Supersede: true})
+	if err != nil {
+		t.Fatalf("Attach: %v", err)
+	}
+	f, err := pty.Start(att.Cmd)
+	if err != nil {
+		t.Fatalf("starting the client: %v", err)
+	}
+	defer f.Close()
+	go func() { _, _ = io.Copy(io.Discard, f) }()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		out, _ := exec.Command("meja", "-S", socket, "list-sessions").CombinedOutput()
+		if strings.Contains(string(out), "attached") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the client never attached:\n%s", out)
+		}
+	}
+	cancel()
+	_ = att.Cmd.Wait()
+	stream, err := b.Follow(t.Context(), "one")
+	if err != nil {
+		t.Fatalf("following after a cancelled attach: %v", err)
+	}
+	_ = stream.Close()
+}
+
 // §0.1: input the backend rejects is USAGE, not UNEXPECTED.
 //
 // The two say opposite things to a program. UNEXPECTED means something went

@@ -3,6 +3,7 @@ package meja
 import (
 	"context"
 	"os/exec"
+	"syscall"
 
 	"github.com/husniadil/olympus/backend"
 )
@@ -23,6 +24,9 @@ func (m *Meja) Attach(ctx context.Context, target string, spec backend.AttachSpe
 
 	cmd := exec.CommandContext(ctx, "meja", append(m.addressing(), "attach", "-t", target)...)
 	cmd.Env = attachEnv()
+	// A cancelled context asks the client to leave, as endClient does.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = clientExit
 	attachment := backend.Attachment{Cmd: cmd}
 	if spec.Role == backend.RoleViewer {
 		// meja has no read-only client. Dropping input silently would be worse
