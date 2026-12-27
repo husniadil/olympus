@@ -75,10 +75,10 @@ backspace or key sequence. A text past 4088 bytes goes as several sends, so on
 
 ## The herdr status token is not scoped to Olympus
 
-herdr keeps one token map per pane, and whoever reports a token only orders the
-reports. Another tool that writes a token named `status` is read back by
-`status` as Olympus's own, and `status --set` or its clear overwrites that
-tool's value. Scoping the token is a change to a reserved name (behavior
+herdr keeps one token map per workspace and one per pane, and whoever reports a
+token only orders the reports. Another tool that writes a token named `status`
+is read back by `status` as Olympus's own, and `status --set` or its clear
+overwrites that tool's value. Scoping the token is a change to a reserved name (behavior
 §17.1), so it waits for a contract decision.
 
 ## A failed MCP call still carries a structured result

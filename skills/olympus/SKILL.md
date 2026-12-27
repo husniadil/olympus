@@ -58,15 +58,15 @@ Otherwise run the command directly.
 
 - A session is a workspace, named by its label or by its id (`w25`) when the label is empty. A window is a tab, and a pane is a pane.
 - A verb aimed at a workspace acts on the pane it shows; `w25:p8` reaches exactly that pane.
-- `olympus stop` closes the level you named, with everything in it.
+- `olympus stop` closes the level you named, with everything in it. A workspace with linked worktree workspaces takes those with it.
 - To drive a herdr you already run, point `--socket-path` at its socket (`~/.config/herdr/herdr.sock` by default) or `--server <name>` at a named session. `olympus ls` then lists its workspaces, and `olympus panes <workspace>` their panes.
 
 ### Servers
 
-- `olympus servers` lists the level above sessions: tmux socket names, herdr named sessions, zmx's one directory. meja has none.
+- `olympus servers` lists the level above sessions: tmux socket names, herdr named sessions, zmx's one directory. meja cannot list its own, and exits 7.
 - `--server <name>` points any verb that addresses a backend at one. `self`, `kinds` and `version` address none and refuse it.
-- `olympus servers stop <name>` takes every session on it down. Use it only when the user means the whole server.
-- `olympus servers start [name]` brings one up without creating anything. After a reboot this is how a herdr server comes back with the panes it was running. `start` and `new` boot one too, as a side effect of creating a session; no verb that only reads does.
+- `olympus servers stop <name>` takes every session on it down. Use it only when the user means the whole server. zmx and meja exit 7.
+- `olympus servers start [name]` brings one up without creating anything, on herdr only: the others exit 7. After a reboot this is how a herdr server comes back with the panes it was running. `start` and `new` boot one too, as a side effect of creating a session; no verb that only reads does.
 
 ### Agents
 
@@ -82,7 +82,7 @@ Otherwise run the command directly.
 
 ### Exit codes
 
-3 session does not exist, 4 backend unreachable, 5 timed out, 6 someone else holds the session, 7 backend has no such concept. `run` without `--json` exits with the command's own status.
+3 session does not exist, 4 backend unreachable, 5 timed out, 6 someone else holds the session or `new` found the name taken, 7 backend has no such concept. `run` without `--json` exits with the command's own status.
 
 ## Playbooks
 
@@ -141,7 +141,7 @@ Use this instead of matching output when you control both sides.
 
 - `olympus attach <name>` gives the user the live session. Do not call it from automation: it needs a terminal and returns the multiplexer client's exit code.
 - On tmux, `attach <name>:<window> --bare` shows one window as a plain pane through a throwaway view, without moving other clients. `view create <name> --window <w>` makes the same view and keeps it.
-- On a herdr server that advertises `client_view_focus`, `attach <target> --bare --client-tag <tag>` names the client. `olympus clients --tag <tag> --json` then reports the workspace (`session_id`), tab (`window_id`) and pane (`pane_id`) it shows, including a pane the user focused with the client's own keys.
+- On a herdr server that advertises `client_view_focus`, `attach <target> --bare --client-tag <tag>` names the client. `olympus clients --tag <tag> --json` then reports the workspace (`session_id`), tab (`window_id`) and pane (`pane_id`) it shows, including a pane the user focused with the client's own keys. `pane_id` is there only where the server also advertises `client_view_ack`.
 - `olympus clients` lists every client. Elsewhere it exits 7.
 
 ## MCP
