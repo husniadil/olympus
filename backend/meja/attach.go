@@ -31,9 +31,13 @@ func (m *Meja) Attach(ctx context.Context, target string, spec backend.AttachSpe
 		return backend.Attachment{}, backend.Errorf(backend.CodeUnsupported,
 			"meja has no read-only client, so a viewer attach cannot be made passive")
 	}
-	if spec.Supersede {
-		attachment.Notices = append(attachment.Notices,
-			"meja has no supersede: any prior client stays attached, and meja sizes the session to the smallest of them")
+	// meja keeps one client per session, and a new one ends the last itself
+	// (§8.4). So superseding needs nothing, and keeping the others is what
+	// cannot be done.
+	if !spec.Supersede {
+		attachment.Notices = append(attachment.Notices, keepOthersNotice)
 	}
 	return attachment, nil
 }
+
+const keepOthersNotice = "meja keeps one client per session, so --keep-others cannot be honored here: this attach ends any client already on it"

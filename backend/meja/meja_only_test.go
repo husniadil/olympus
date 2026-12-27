@@ -2,6 +2,7 @@ package meja_test
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 
 	"github.com/husniadil/olympus/backend"
 	"github.com/husniadil/olympus/backend/meja"
@@ -64,20 +67,63 @@ func TestAttachAddressesItsServerAndRefusesAViewer(t *testing.T) {
 		t.Errorf("a viewer attach reports %v, want UNSUPPORTED — meja has no read-only client", backend.CodeOf(err))
 	}
 
-	// §8.4: meja has no supersede mechanism either, and a silent no-op would
-	// leave the caller believing prior clients were displaced when they are
-	// still there — and meja sizes the session to the smallest of them.
+	// §8.4: meja's own client ends the last one, so a superseding attach gets
+	// what it asked for and says nothing. The opt-out is what cannot be
+	// honoured, and silence would leave the caller believing the others stayed.
 	superseded, err := b.Attach(ctx, "att", backend.AttachSpec{Role: backend.RoleController, Supersede: true})
 	if err != nil {
 		t.Fatalf("preparing a superseding attach: %v", err)
 	}
-	if len(superseded.Notices) == 0 {
-		t.Error("a superseding attach on meja says nothing, but nothing was superseded")
+	if len(superseded.Notices) != 0 {
+		t.Errorf("a superseding attach on meja carries %q, but it did supersede", superseded.Notices)
+	}
+	if len(att.Notices) != 1 || !strings.Contains(att.Notices[0], "--keep-others") {
+		t.Errorf("an attach that keeps the others carries %q, want one notice that it cannot", att.Notices)
 	}
 
 	// §10: attaching onto nothing is not-found, decided before the client runs.
 	if _, err := b.Attach(ctx, "never-existed", backend.AttachSpec{}); backend.CodeOf(err) != backend.CodeSessionNotFound {
 		t.Errorf("attaching to an absent session reports %v, want SESSION_NOT_FOUND", backend.CodeOf(err))
+	}
+}
+
+// §8.4: a session has one client, and a new one ends the last, whatever the
+// attach asked for. This is what the notice above rests on, so a meja that
+// starts to co-attach fails here. Which of the two arrives first is not fixed,
+// so either may be the one that is ended.
+func TestASessionKeepsOneClient(t *testing.T) {
+	requireMeja(t)
+	b, _ := newBackend(t)
+	ctx := t.Context()
+	if _, err := b.Create(ctx, backend.CreateSpec{Name: "one", Dir: t.TempDir(), Cols: 80, Rows: 24, Command: []string{"cat"}}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	ended := make(chan string, 2)
+	for range 2 {
+		att, err := b.Attach(ctx, "one", backend.AttachSpec{Role: backend.RoleController})
+		if err != nil {
+			t.Fatalf("Attach: %v", err)
+		}
+		f, err := pty.StartWithSize(att.Cmd, &pty.Winsize{Cols: 80, Rows: 25})
+		if err != nil {
+			t.Fatalf("starting the client: %v", err)
+		}
+		t.Cleanup(func() {
+			_ = att.Cmd.Process.Kill()
+			_ = f.Close()
+		})
+		go func() {
+			seen, _ := io.ReadAll(f)
+			ended <- string(seen)
+		}()
+	}
+	select {
+	case seen := <-ended:
+		if !strings.Contains(seen, "taken over by another client") {
+			t.Errorf("a client ended, but not for the other:\n%q", seen)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("both clients are still attached")
 	}
 }
 

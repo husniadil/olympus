@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **An attach on meja says what happens to other clients.** meja ends the
+  previous client when a new one attaches. The notice said it stayed, and
+  `--keep-others`, which meja cannot honour, said nothing.
+
 ## [0.40.10]
 
 ### Fixed
