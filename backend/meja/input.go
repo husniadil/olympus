@@ -40,7 +40,7 @@ const clientRetry = 10 * time.Millisecond
 // The client is transient. Olympus's CLI is a process that runs once and exits,
 // so there is no place to keep a durable one, and keeping one would be the
 // daemon this project does not have. Measured cost of attach-inject-detach:
-// 68ms cold, 23ms warm.
+// 0.27s on 0.0.25, nearly all of it the client leaving (endClient).
 //
 // If a client is ALREADY attached — a human sitting in the session — no second
 // one is created. That is not only an optimisation: attaching is not free, as
@@ -146,6 +146,9 @@ func (m *Meja) attachTransient(ctx context.Context, target string) (*transient, 
 
 	cmd := exec.CommandContext(ctx, "meja", append(m.addressing(), "attach", "-t", target)...)
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	// A cancelled context asks too, as endClient does.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = clientExit
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows + 1)})
 	if err != nil {
 		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "attaching a client to %s", target)
@@ -218,10 +221,26 @@ func (c *transient) evidence() clientEvidence {
 	return ev
 }
 
-func (c *transient) stop() {
-	_ = c.pty.Close()
-	_ = c.cmd.Process.Kill()
-	<-c.exited
+func (c *transient) stop() { endClient(c.cmd, c.pty, c.exited) }
+
+// clientExit is how long a client is given to leave before it is killed.
+const clientExit = 2 * time.Second
+
+// endClient ends a client and returns once it has gone.
+//
+// It is asked rather than killed. A client that is asked tells the server, and
+// is off the session in about 50ms. One that is killed cannot, and the server
+// keeps it as the session's client until the connection times out: 6.3s,
+// measured on 0.0.25 and 0.0.31.
+func endClient(cmd *exec.Cmd, f *os.File, exited <-chan struct{}) {
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = f.Close()
+	select {
+	case <-exited:
+	case <-time.After(clientExit):
+		_ = cmd.Process.Kill()
+		<-exited
+	}
 }
 
 // paneSize reads the session's current geometry, falling back to a default.

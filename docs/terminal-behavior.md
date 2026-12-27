@@ -846,7 +846,8 @@ still attaches one on every version.
 
 Olympus attaches a **transient headless client** only when an injection is
 refused, which on 0.0.26 is never for ordinary input. It MUST NOT hold a durable
-one. Measured cost of attach-inject-detach: 68ms cold, 23ms warm.
+one. Measured cost of attach-inject-detach: 0.27s on 0.0.25, where a client that
+has just started takes 250ms to leave.
 
 The operation MUST be attempted first, and the client created only if it
 refuses. The retry after attaching MUST poll the OPERATION rather than a status
@@ -888,6 +889,12 @@ client anyway.
 The wait MUST block on the lock rather than poll for it. A poll that finds the
 lock taken again on every try starves: with eight busy writers one waited out the
 whole 10s.
+
+A client Olympus attached MUST be asked to leave (`SIGTERM`) and killed only if it
+has not within 2s. Asked, it is off the session in about 50ms. Killed, it stays
+the session's client until its connection times out, 6.3s measured on 0.0.25 and
+0.0.31: a follow finds the session occupied, and on 0.0.25 an injection borrows
+a client that is about to be dropped.
 
 An interactive attach and a client Olympus did not start do not take the lock.
 Either can still drop an injection in flight on 0.0.25, which is reported and
@@ -2237,10 +2244,18 @@ pane that is piped and tagged by a process that no longer exists is taken over:
 the new tap replaces the dead one, and the dead follower's file is removed. A
 pipe with no tag, or with a live owner, is still `CONFLICT`.
 
-The reader cannot see the
-pane end through a file, so it asks whether the session still exists while it
-waits, and the stream ends when the session does, as it does on every other
-backend.
+On meja a follow is a client, and a session keeps one (§8.4), so a follow of a
+session that has a client is `CONFLICT`. That client may be a person's, or
+another follow's. The check and the attach share the client lock (§2.10), so
+two follows cannot both pass it. A client Olympus did not start can still arrive
+between the two, and is then ended. Whether a session has a client is read from
+the `STATUS` column of `list-sessions`, which no format field carries. A client
+that just left is still listed for a moment, so the answer is read again for
+500ms before the follow is refused, and a status that cannot be read fails the follow.
+
+On tmux the reader cannot see the pane end through a file, so it asks whether the
+session still exists while it waits, and the stream ends when the session does,
+as it does on every other backend.
 
 herdr's stream emits one JSON envelope per frame carrying base64 ANSI. The
 backend decodes those back into the byte stream this interface promises, so no
@@ -3084,7 +3099,8 @@ So a superseding attach needs nothing, and opting out cannot be honoured. An
 attach that opted out succeeds and MUST carry a notice saying so. Silence would
 read as a prior client that stayed.
 
-A follow attaches a client too (§5.6), so it ends a prior client the same way.
+A follow attaches a client too, so it is refused where there is one (§5.6), and
+an attach ends a follow.
 
 #### herdr
 
@@ -4360,7 +4376,7 @@ added.
 | `SESSION_NOT_FOUND` | 3 | The target session or pane does not exist. |
 | `BACKEND_UNAVAILABLE` | 4 | The selected backend cannot be reached. |
 | `TIMEOUT` | 5 | An operation did not complete or match before its budget elapsed. A verified send whose agent's input box shows only part of the text fails with it marked `typed`, since the rest of the text is not there and what arrived is (§7.6). |
-| `CONFLICT` | 6 | A lock or attach slot is held by someone else, a name a create must find free is taken, a tmux pane to follow already has its output piped (§5.6), or a herdr server is not the caller's to stop (§2.9.1). |
+| `CONFLICT` | 6 | A lock or attach slot is held by someone else, a name a create must find free is taken, a tmux pane to follow already has its output piped or a meja session to follow has a client (§5.6), or a herdr server is not the caller's to stop (§2.9.1). |
 | `UNSUPPORTED` | 7 | The backend has no concept for this operation at all. |
 | `AGENT_BLOCKED` | 8 | The target's agent is waiting on a person or shows something open over its input box, and the input was refused before anything was typed, or stopped before its terminator, marked `typed`, when the prompt opened or the input box went away after typing (§7.5). The input box's absence carries the reason `no_input_box`. |
 | `UNEXPECTED` | 1 | Anything not carrying one of the above. |
@@ -5370,6 +5386,7 @@ contract.
 | view scroll | 10 lines, where the door has an optional amount | §9 |
 | write-lock retry interval | 25ms | §11.1 |
 | meja client-lock wait / a leaving follow's wait | 10s / 2s | §2.10 |
+| meja client: time to leave before it is killed / still listed after | 2s / 500ms | §2.10, §5.6 |
 
 Two are **per-attempt, not total**:
 

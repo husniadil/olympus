@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
 - **An attach on meja says what happens to other clients.** meja ends the
   previous client when a new one attaches. The notice said it stayed, and
   `--keep-others`, which meja cannot honour, said nothing.
+- **`watch` on meja no longer ends the client on the session.** It detached
+  whoever was attached. It now fails with `CONFLICT` and leaves them be, and so
+  does a second `watch` on one session.
 
 ## [0.40.10]
 
