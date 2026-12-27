@@ -134,10 +134,17 @@ closed), only the first produced a message. A session whose client has died or
 whose PTY is closed stays drivable, so teardown timing did not provoke the
 disconnect.
 
-The `§5.6 following` test also fails intermittently on its own: twice in
-twenty-four full-package runs, once as the disconnect while submitting and once
-as a stream that never carried output it should have. It attaches its own
-client, which the injection path then borrows.
+The `§5.6 following` test has also failed on its own: twice in twenty-four
+full-package runs, once as the disconnect while submitting and once as a stream
+that never carried output it should have. `Follow` returned before its client
+was attached, so an injection right after it could attach a second client, and
+one took the session over from the other. `Follow` now waits for its client
+(§2.10).
+
+Repeating the test does not prove that was the cause. On Linux with the machine
+loaded, 0.0.25 failed 2 of 379 runs before the change, both the disconnect, and
+0 of 376 after. 0.0.31 failed none of 127 before or 129 after. The stream that
+carried nothing did not recur on either, and macOS was not measured.
 
 On the 0.0.25 floor a client that comes or goes while an injection is in flight
 drops the command, because 0.0.25 routes a session's commands through its one

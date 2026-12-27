@@ -40,11 +40,17 @@ func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error)
 	// Held until the client is the session's current one, so it neither takes
 	// the session over from an injection's transient client nor is taken over
 	// by one (§2.10).
+	//
+	// A lock directory that is refused fails the writes that need it, never a
+	// read (§11.1), so a follow goes on without the lock there. No injection
+	// holds it either.
 	lock, err := m.lockClient(ctx, target, clientLockWait)
-	if err != nil {
+	switch {
+	case err == nil:
+		defer lock.release()
+	case backend.CodeOf(err) != backend.CodeUnexpected:
 		return nil, err
 	}
-	defer lock.release()
 
 	cols, rows := m.paneSize(ctx, target)
 	cmd := exec.CommandContext(ctx, "meja", append(m.addressing(), "attach", "-t", target)...)
