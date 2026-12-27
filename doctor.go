@@ -24,7 +24,7 @@ var floors = map[backend.Name]string{
 	// The reference version; support is best-effort.
 	backend.Zmx: "0.6.0",
 	// The first version that takes input without an attached client (§2.10).
-	// Below it every send is refused.
+	// Below it a send to a session with none is refused.
 	backend.Meja: "0.0.26",
 	// The version every measurement behind this backend was taken against:
 	// the pane, workspace and terminal-session verbs it drives, the error

@@ -17,8 +17,7 @@ and how a full-screen program looks to someone watching it.
 
 CI runs on Linux only. The darwin build is checked by the cross-compile
 `go vet` inside `make test-full`, but the suite against real backends on macOS
-runs only on a developer machine. The meja failure below has only been seen
-there.
+runs only on a developer machine.
 
 ## The per-client view leg is not in CI
 
@@ -89,3 +88,11 @@ the structured result from the tool's zero value, so a failed `run_command`
 carries `exit_code: 0` beside the error. A client must read `isError` before
 `structuredContent`. Dropping the zero data means publishing a separate output
 schema for failures, which waits on the failure-envelope decision.
+
+## A meja follow that carried nothing, once
+
+The `§5.6 following` test failed once with a stream that never carried output it
+should have. `Follow` returned before its client was attached then, and waits for
+it now (behavior §2.10). Whether that was the cause is not proven: about 380
+runs on 0.0.25 and 130 on 0.0.31, on Linux under load, did not bring it back
+before the change or after it. macOS was not measured.

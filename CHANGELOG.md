@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   a session with no client fails with `BACKEND_UNAVAILABLE`, and `doctor`
   reports it as below the floor. The headless client Olympus attached for each
   send there is gone.
+- **With `--no-lock`, two sends into one meja session can interleave**, one
+  landing between the other's text and its Enter. The write lock, on unless a
+  caller opts out, still prevents it.
 
 ## [0.40.11]
 

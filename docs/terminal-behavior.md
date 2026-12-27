@@ -1683,9 +1683,10 @@ Any composed operation that injects then submits MUST retry the Enter exactly
 once before surfacing an error.
 
 The one exception is an Enter whose delivery is unknown: the backend accepted
-it and then lost the client carrying it, so it may already have submitted. Such
+it and then lost track of it, so it may already have submitted. Such
 a failure MUST be surfaced unchanged and MUST NOT be retried. A backend marks it
-(`Uncertain` on its error); nothing else skips the retry.
+(`Uncertain` on its error); nothing else skips the retry. None of the four does
+so today.
 
 When the retry fails too, the text is in the input line, unsubmitted, and a
 second send would type it again, so the failure is marked typed (api §2). One
@@ -1731,7 +1732,7 @@ injection wait 150 ms (`SubmitSettle`, §17.3) between the text and a lone
 |---|---|
 | tmux | `load-buffer` reading the text from stdin, `paste-buffer` and `send-keys Enter`, chained by literal `";"` argv elements into one client invocation. The paste and the Enter are two writes |
 | zmx | text write, 150ms settle, then a lone `\r` write. zmx has no subcommand chaining, so backend-level single-operation atomicity is unachievable |
-| meja | the text pasted from a buffer with no bracket (§4.3), then a separate `send-keys Enter`, both on one held client |
+| meja | the text pasted from a buffer with no bracket (§4.3), then a separate `send-keys Enter` |
 | herdr | one input request with the text and an Enter key, over the API socket (what the CLI's `pane run` sends). The server frames the text as a paste and encodes the Enter after it as a keypress, in one write |
 
 ### 4.6 Paste is normalized, multi-line, and never auto-submitted
@@ -1802,10 +1803,8 @@ zmx and meja they are two writes, so an invocation can fail after its text
 arrived. That failure leaves the text unsubmitted, where a retry would type it
 again. It is classified as §4.4 classifies a retried Enter's failure: marked
 typed (api §2) so the caller reads the screen first, except where the session
-is gone or a write's delivery is unknown. That is an Enter that may have
-submitted, or, on meja, a paste lost with its client, whose text may or may not
-have arrived. Neither is marked, and the caller reads the screen before
-retrying either.
+is gone or a write's delivery is unknown. Neither is marked, and the caller
+reads the screen before retrying either.
 
 Atomic submit MUST NOT verify. Callers needing both properties do not get them
 from one call, and the doors MUST reject the combination.
@@ -1825,14 +1824,11 @@ fails drops the rest of the chain, so a failed paste sends no Enter, and the
 buffer it leaves is deleted as §4.2 requires. Empty text sends the Enter alone,
 since tmux cannot paste an empty buffer (§4.1).
 
-On zmx, caller-visible atomicity comes from holding the per-session write lock
+On zmx and meja, caller-visible atomicity comes from holding the per-session write lock
 across both writes. An Enter that fails after the text arrived, or a context
 that ends before it, is classified as §4.4 classifies a retried Enter's
-failure, never silent success.
-
-On meja, it comes from holding one client across both writes, so no other
-caller's injection lands between them. An Enter that fails after the paste
-landed is classified the same way.
+failure, never silent success. A caller that opts out of the lock (§11.1) can
+have another write land between the two.
 
 #### Why
 
