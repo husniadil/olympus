@@ -90,8 +90,9 @@ type Session struct {
 // Three of these fields mean genuinely different things per backend and MUST be
 // documented at every door rather than reported as equivalent (behavior §3.4):
 // CreatedAt is session-granular on both backends; CurrentPath is live on tmux
-// and static on zmx; CurrentCommand is the live foreground process on tmux and
-// the static spawn argv on zmx.
+// and on zmx is the spawn directory until a shell reports another;
+// CurrentCommand is the live foreground process on tmux and the static spawn
+// argv on zmx.
 //
 // ID is not unique across rows once a grouped view exists, since a base session
 // and its views share the same underlying pane. A consumer needing one row per

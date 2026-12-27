@@ -203,7 +203,7 @@ cases:
 
 | Operation | Backends | What silently differs |
 |---|---|---|
-| pane listing | zmx | `current_path` is the spawn directory, frozen (§3.4) |
+| pane listing | zmx | `current_path` is the spawn directory until a shell reports another, which zmx reads from 0.8.0 (§3.4) |
 | pane listing | zmx | `current_command` is the spawn argv, not the live process (§3.4) |
 | capture with history | zmx | the flag is accepted and changes nothing (§5.2) |
 | capture | zmx | wrapped lines cannot be rejoined (§5.2) |
@@ -1111,12 +1111,22 @@ session number.
 | Backend | `current_path` | `current_command` |
 |---|---|---|
 | tmux | live: `#{pane_current_path}` tracks `cd` | live: the foreground process's binary name |
-| zmx | static: `start_dir`, captured at creation | static: `cmd=<spawn argv>` for an exec-spawned session, absent for a bare shell |
+| zmx | before 0.8.0 static: `start_dir`, captured at creation. From 0.8.0 `cwd`: the spawn directory until a shell reports another | static: `cmd=<spawn argv>` for an exec-spawned session, absent for a bare shell |
 | herdr | live: the foreground process's own directory | live, but for a TARGETED listing only |
 
-Reading zmx's `current_path` as a live tracker reports the original directory
-forever. zmx's `current_command` reports the **spawn** command statically, as
-`current_path` reports the spawn directory.
+zmx's `current_path` MUST NOT be read as a live tracker. Before 0.8.0 it is the
+spawn directory forever. From 0.8.0 it follows a shell that reports its
+directory with OSC 7, and stays the spawn directory under one that does not.
+zmx's `current_command` reports the **spawn** command statically on every
+version.
+
+zmx 0.8.0 renamed the listing's `start_dir`, a plain path, to `cwd`, a
+percent-encoded `file://<host>/<path>` URL (measured on 0.7.0 and 1.0.2). A
+backend MUST read both and return a decoded path. The host is whatever the
+shell reported, so inside an ssh it names the far machine. A `cwd` whose host is
+another machine MUST read as empty: its path is not a directory here. Hosts are
+compared by their first label, since a shell and the kernel can disagree on the
+rest for one machine.
 
 Liveness-by-command heuristics ("has a real command taken over from the shell?")
 therefore work on tmux only. A consumer MUST NOT read a non-empty value on zmx as

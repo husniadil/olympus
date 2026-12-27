@@ -71,8 +71,8 @@ jobs:
           chmod +x "$HOME/.local/bin/herdr"
           herdr --version
         env:
-          ZMX_VERSION: "0.7.0"
-          MEJA_VERSION: "0.0.26"
+          ZMX_VERSION: "1.0.2"
+          MEJA_VERSION: "0.0.31"
           HERDR_VERSION: "0.9.3"
 
       # The gate is what CI runs on every push, and a tag is the one commit

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -254,7 +255,7 @@ func (z *Zmx) Sessions(ctx context.Context) ([]backend.Session, error) {
 			Attached: row["clients"] != "" && row["clients"] != "0",
 			Dead:     false,
 			Liveness: classifyLiveness(row),
-			CWD:      row["start_dir"],
+			CWD:      rowDir(row),
 		})
 	}
 	return sessions, nil
@@ -277,6 +278,40 @@ func classifyLiveness(row map[string]string) backend.Liveness {
 	default:
 		return backend.LivenessUnknown
 	}
+}
+
+// rowDir reads a row's directory (§3.4).
+//
+// Before 0.8.0 it is start_dir, a plain path. From 0.8.0 it is cwd, a
+// percent-encoded file URL that a shell's OSC 7 report replaces. A shell on the
+// far side of an ssh reports a path of ITS machine, which is empty here: the
+// same path on this one is a different directory.
+func rowDir(row map[string]string) string {
+	cwd, found := row["cwd"]
+	if !found {
+		return row["start_dir"]
+	}
+	if strings.HasPrefix(cwd, "/") {
+		return cwd
+	}
+	u, err := url.Parse(cwd)
+	if err != nil || u.Scheme != "file" {
+		return ""
+	}
+	if host := u.Hostname(); host != "" && !strings.EqualFold(host, "localhost") {
+		here, err := os.Hostname()
+		if err != nil || !strings.EqualFold(shortHost(host), shortHost(here)) {
+			return ""
+		}
+	}
+	return u.Path
+}
+
+// shortHost is a hostname's first label. A shell and the kernel can disagree on
+// the rest of it for one machine ("mac" and "mac.local").
+func shortHost(host string) string {
+	label, _, _ := strings.Cut(host, ".")
+	return label
 }
 
 // listRows parses the LONG listing form.
@@ -337,10 +372,9 @@ func (z *Zmx) Panes(ctx context.Context, target string) ([]backend.Pane, error) 
 			WindowIndex: 0,
 			Dead:        false,
 			CreatedAt:   created,
-			// Static, not live: start_dir is captured at session creation and
-			// never updated, and cmd is the spawn argv. Reading either as a
-			// live tracker reports the original value forever (§3.4).
-			CurrentPath:    row["start_dir"],
+			// Neither is a live tracker (§3.4): the directory is the spawn
+			// one until a shell reports another, and cmd is the spawn argv.
+			CurrentPath:    rowDir(row),
 			CurrentCommand: row["cmd"],
 			Liveness:       classifyLiveness(row),
 			PID:            pid,

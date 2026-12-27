@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A session's directory is read on zmx 0.8.0 and newer.** zmx renamed the
+  listing's `start_dir` to `cwd` and made it a `file://` URL, so `cwd` and
+  `current_path` came back empty. Both forms are read now. On those versions
+  the directory follows a shell that reports it with OSC 7, and is empty while
+  the shell reports another machine's. The `DEGRADED` warning on a pane listing
+  says so.
+
 ## [0.40.7]
 
 ### Changed
