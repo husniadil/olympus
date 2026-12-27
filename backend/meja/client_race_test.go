@@ -21,8 +21,10 @@ import (
 // write lock hides this, and a caller may opt out of it (§11.1), so the backend
 // is driven directly here, through a handle per writer.
 //
-// The loss needs a teardown to land inside another's command, so the volume is
-// what makes this fail reliably without the client lock.
+// The loss needs a teardown to land inside another's command, so without the
+// client lock this fails only in some runs. The case that fails in every one is
+// TestInjectionsIntoOneSessionRunInTurn. The volume is held down because a
+// transient client costs 0.27s on 0.0.25.
 func TestOverlappingInjectionsIntoOneSessionAllLand(t *testing.T) {
 	requireMeja(t)
 	b, socket := newBackend(t)
@@ -30,7 +32,7 @@ func TestOverlappingInjectionsIntoOneSessionAllLand(t *testing.T) {
 	if _, err := b.Create(ctx, backend.CreateSpec{Name: "one", Dir: t.TempDir(), Cols: 80, Rows: 24, Command: []string{"cat"}}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	const writers, rounds = 8, 100
+	const writers, rounds = 8, 10
 	errs := make(chan error, writers*rounds)
 	var wg sync.WaitGroup
 	for range writers {
@@ -97,7 +99,7 @@ func TestAFollowComingAndGoingDropsNoInjection(t *testing.T) {
 			cancel()
 		}
 	}()
-	const rounds = 600
+	const rounds = 100
 	lost := 0
 	for range rounds {
 		if err := b.Paste(ctx, "one", "x"); err != nil {

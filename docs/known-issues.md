@@ -90,14 +90,6 @@ carries `exit_code: 0` beside the error. A client must read `isError` before
 `structuredContent`. Dropping the zero data means publishing a separate output
 schema for failures, which waits on the failure-envelope decision.
 
-## Watching a meja session ends the client on it
-
-meja keeps one client per session, and a follow is a client (behavior §5.6), so
-`watch` ends whoever is attached, a person included, with `session taken over by
-another client`. meja has no other way to tap the stream. Measured on 0.0.31:
-`olympus watch` detached a client opened with `meja attach`. Whether `watch`
-should refuse an occupied session instead is undecided.
-
 ## An undiagnosed meja failure on macOS
 
 Every meja case in the root package intermittently fails at once with meja's

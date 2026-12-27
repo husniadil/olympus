@@ -6,6 +6,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/creack/pty"
@@ -26,8 +29,9 @@ import (
 // two reads, and a follow that silently loses output is worse than none.
 //
 // The client is sized to the session's current geometry so that following
-// cannot reshape the session — see attachTransient. It does end any client
-// already on the session, a person's included: meja keeps one (§8.4).
+// cannot reshape the session — see attachTransient. meja keeps one client per
+// session (§8.4), so a session that has one is refused rather than taken from
+// whoever is on it.
 func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error) {
 	// Probed first, so following nothing is not-found rather than a stream that
 	// simply never produces anything (§10).
@@ -53,17 +57,73 @@ func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error)
 		return nil, err
 	}
 
+	if err := m.vacant(ctx, target); err != nil {
+		return nil, err
+	}
+
 	cols, rows := m.paneSize(ctx, target)
-	cmd := exec.CommandContext(ctx, "meja", append(m.addressing(), "attach", "-t", target)...)
+	// Not tied to ctx here: a cancelled context ends the client as Close does,
+	// which the exec package's own kill would not (endClient).
+	cmd := exec.Command("meja", append(m.addressing(), "attach", "-t", target)...)
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
-	// A cancelled context ends the client as Close does.
-	cmd.Cancel = func() error { return m.dismiss(target, cmd) }
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows + 1)})
 	if err != nil {
 		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "following %s", target)
 	}
+	c := &followClient{pty: f, cmd: cmd, exited: make(chan struct{}), meja: m, target: target}
+	go func() {
+		_ = cmd.Wait()
+		close(c.exited)
+	}()
+	c.detach = context.AfterFunc(ctx, c.end)
 	m.awaitClient(ctx, target)
-	return &followClient{pty: f, cmd: cmd, dismiss: func() { _ = m.dismiss(target, cmd) }}, nil
+	return c, nil
+}
+
+// leaving is how long a session may still list a client that just ended.
+const leaving = 500 * time.Millisecond
+
+// vacant reports a session that has a client as CONFLICT.
+func (m *Meja) vacant(ctx context.Context, target string) error {
+	deadline := time.Now().Add(leaving)
+	for {
+		attached, err := m.attached(ctx, target)
+		if err != nil {
+			return err
+		}
+		if !attached {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return backend.Errorf(backend.CodeConflict,
+				"session %s has a client attached, and meja keeps one per session, so following it would end that one; screen reads it without a client", target)
+		}
+		select {
+		case <-ctx.Done():
+			return backend.Wrapf(backend.CodeTimeout, ctx.Err(), "waiting for the client of %s to leave", target)
+		case <-time.After(clientRetry):
+		}
+	}
+}
+
+// listedSession is a row of the table list-sessions prints: ID, NAME, STATUS.
+var listedSession = regexp.MustCompile(`^(\d+)\s+(.*?)\s+(attached|detached)$`)
+
+// attached reads whether a session has a client. Only the printed table says
+// it: no -F field does. A table without the session is an error, since reading
+// it as vacant would end a client nobody was told about.
+func (m *Meja) attached(ctx context.Context, target string) (bool, error) {
+	out, err := m.run(ctx, nil, "list-sessions")
+	if err != nil {
+		return false, named(target, err)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		row := listedSession.FindStringSubmatch(strings.TrimSpace(line))
+		if row != nil && (row[2] == target || row[1] == strings.TrimPrefix(target, "$")) {
+			return row[3] == "attached", nil
+		}
+	}
+	return false, backend.Errorf(backend.CodeUnexpected, "meja does not say whether %s has a client:\n%s", target, out)
 }
 
 // awaitClient waits for the session to have a client, up to clientWait.
@@ -87,32 +147,36 @@ func (m *Meja) awaitClient(ctx context.Context, target string) {
 	}
 }
 
-// dismiss kills a follow's client while no injection is using it. One that
-// holds the lock past clientLeaveWait does not keep the client alive.
-func (m *Meja) dismiss(target string, cmd *exec.Cmd) error {
-	if lock, err := m.lockClient(context.Background(), target, clientLeaveWait); err == nil {
-		defer lock.release()
-	}
-	return cmd.Process.Kill()
-}
-
 // A followClient is the tap and the client that produces it, closed together.
 //
 // Both are needed: closing only the PTY leaves a client attached, and a leaked
 // one stays the session's client after its follow ended.
 type followClient struct {
-	pty     *os.File
-	cmd     *exec.Cmd
-	dismiss func()
+	pty    *os.File
+	cmd    *exec.Cmd
+	exited chan struct{}
+	meja   *Meja
+	target string
+	// detach stops a cancelled context from ending the client.
+	detach func() bool
+	once   sync.Once
 }
 
 func (f *followClient) Read(p []byte) (int, error) { return f.pty.Read(p) }
 
 func (f *followClient) Close() error {
-	// Killed before its PTY closes: closing that ends the client too, and only
-	// dismiss waits for an injection using it.
-	f.dismiss()
-	err := f.pty.Close()
-	_, _ = f.cmd.Process.Wait()
-	return err
+	f.detach()
+	f.end()
+	return nil
+}
+
+// end takes the client off the session while no injection is using it. An
+// injection that holds the lock past clientLeaveWait does not keep it there.
+func (f *followClient) end() {
+	f.once.Do(func() {
+		if lock, err := f.meja.lockClient(context.Background(), f.target, clientLeaveWait); err == nil {
+			defer lock.release()
+		}
+		endClient(f.cmd, f.pty, f.exited)
+	})
 }

@@ -260,7 +260,7 @@ never removed, only added to.
 | `SESSION_NOT_FOUND` | 3 | A target session or pane that does not exist. |
 | `BACKEND_UNAVAILABLE` | 4 | A selected backend that cannot be reached. |
 | `TIMEOUT` | 5 | An operation that did not complete or match within its budget. |
-| `CONFLICT` | 6 | A lock or attach slot held by someone else, a name `new` finds taken, a tmux pane `watch` finds already piped (behavior spec §5.6), or a herdr server that is not the caller's to stop (§5 "Doctor"). |
+| `CONFLICT` | 6 | A lock or attach slot held by someone else, a name `new` finds taken, a tmux pane `watch` finds already piped or a meja session it finds with a client attached (behavior spec §5.6), or a herdr server that is not the caller's to stop (§5 "Doctor"). |
 | `UNSUPPORTED` | 7 | A backend with no concept for the operation at all. |
 | `AGENT_BLOCKED` | 8 | A send refused because the target's agent is waiting on a person, or shows something open over its input box. Nothing was submitted: nothing was typed, or the prompt opened after typing and the terminator was never sent. |
 | `UNEXPECTED` | 1 | Anything else: Olympus broke, and retrying will not help. |

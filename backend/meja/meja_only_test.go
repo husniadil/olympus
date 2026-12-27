@@ -127,6 +127,74 @@ func TestASessionKeepsOneClient(t *testing.T) {
 	}
 }
 
+// §5.6: following a session that has a client is CONFLICT, and leaves that
+// client alone. meja would end it: a session keeps one (§8.4).
+func TestFollowingAnOccupiedSessionIsRefused(t *testing.T) {
+	requireMeja(t)
+	b, socket := newBackend(t)
+	ctx := t.Context()
+	for _, name := range []string{"one", "two"} {
+		if _, err := b.Create(ctx, backend.CreateSpec{Name: name, Dir: t.TempDir(), Cols: 80, Rows: 24, Command: []string{"cat"}}); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+	}
+	att, err := b.Attach(ctx, "one", backend.AttachSpec{Role: backend.RoleController, Supersede: true})
+	if err != nil {
+		t.Fatalf("Attach: %v", err)
+	}
+	f, err := pty.StartWithSize(att.Cmd, &pty.Winsize{Cols: 80, Rows: 25})
+	if err != nil {
+		t.Fatalf("starting the client: %v", err)
+	}
+	defer f.Close()
+	defer func() { _ = att.Cmd.Process.Kill() }()
+	ended := make(chan string, 1)
+	go func() {
+		seen, _ := io.ReadAll(f)
+		ended <- string(seen)
+	}()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		out, _ := exec.Command("meja", "-S", socket, "list-sessions").CombinedOutput()
+		if strings.Contains(string(out), "attached") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the client never attached:\n%s", out)
+		}
+	}
+
+	if stream, err := b.Follow(ctx, "one"); backend.CodeOf(err) != backend.CodeConflict {
+		t.Errorf("following an occupied session reports %v, want CONFLICT", err)
+		if err == nil {
+			_ = stream.Close()
+		}
+	}
+	select {
+	case seen := <-ended:
+		t.Errorf("the client that was attached ended:\n%q", seen)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	// The other session has nobody, and a follow is a client like any other.
+	stream, err := b.Follow(ctx, "two")
+	if err != nil {
+		t.Fatalf("following a vacant session: %v", err)
+	}
+	if second, err := b.Follow(ctx, "two"); backend.CodeOf(err) != backend.CodeConflict {
+		t.Errorf("a second follow reports %v, want CONFLICT", err)
+		if err == nil {
+			_ = second.Close()
+		}
+	}
+	// And one that ended leaves the session free at once.
+	_ = stream.Close()
+	again, err := b.Follow(ctx, "two")
+	if err != nil {
+		t.Fatalf("following after a follow ended: %v", err)
+	}
+	_ = again.Close()
+}
+
 // §0.1: input the backend rejects is USAGE, not UNEXPECTED.
 //
 // The two say opposite things to a program. UNEXPECTED means something went
