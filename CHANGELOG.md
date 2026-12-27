@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   meja 0.0.25, with `--no-lock`, one could fail with `target client
   disconnected` when another's client went away. A follow starting or ending
   could do the same to any write.
+- **`agents --last` reads the work above a notice.** Where Claude Code drew
+  `1% until auto-compact`, a tip or its background hint over its input box,
+  `last` was that notice rather than the line above it.
 
 ## [0.40.9]
 
