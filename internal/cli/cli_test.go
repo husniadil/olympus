@@ -1779,8 +1779,22 @@ func TestEverySpellingOfJSONReachesAParseFailure(t *testing.T) {
 
 // A failure of the MCP server itself is not the caller's argument mistake, so
 // it must not exit as USAGE. A cancelled context stands in for a transport
-// that ends in an error.
+// that ends in an error. The server reads the process's own stdin, which is
+// held open here: at its end the server stops cleanly, and under `go test` that
+// raced the cancellation. The server closes that stdin too, so only the first
+// run in a process could lose the race, and -count does not repeat it.
 func TestAnMCPServerFailureIsNotUsage(t *testing.T) {
+	stdin, held, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := os.Stdin
+	os.Stdin = stdin
+	t.Cleanup(func() {
+		os.Stdin = previous
+		_ = held.Close()
+		_ = stdin.Close()
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var out, errOut bytes.Buffer
