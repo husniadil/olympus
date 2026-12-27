@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`focus` and `rename` take `<session>:<window>` on tmux again.** Since 0.33.2
+  both answered `SESSION_NOT_FOUND` for a window that exists.
+- **`attached` is true on tmux with two or more clients.** Session and view rows
+  reported it only when exactly one client was attached.
+- **`send --atomic` takes any single line.** Text such as `it's fine` or
+  `look at # 3` was refused as `USAGE` by the shell rules `run` applies to a
+  command.
 - **An empty client tag is `USAGE`.** `clients --tag ""` listed every client,
   and `attach --client-tag ""` launched one under a generated tag.
 - **`doctor` no longer claims a herdr configuration the caller wrote.** With a

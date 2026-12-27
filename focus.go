@@ -31,13 +31,26 @@ func (o *Olympus) Focus(ctx context.Context, target string) error {
 	if err != nil {
 		return err
 	}
-	if state := o.backend.Probe(ctx, resolved); state != backend.StatePresent {
+	if state := o.backend.Probe(ctx, o.probeTarget(resolved)); state != backend.StatePresent {
 		if state == backend.StateAbsent {
 			return backend.Errorf(backend.CodeSessionNotFound, "no session %s", target)
 		}
 		return backend.Errorf(backend.CodeBackendUnavailable, "cannot reach the backend to address %s", target)
 	}
 	return f.Focus(ctx, target)
+}
+
+// probeTarget is the session a presence probe asks about. On tmux a probe takes
+// a session name, so the window of a `<session>:<window>` is left to the
+// operation, which reports a missing one itself.
+func (o *Olympus) probeTarget(resolved string) string {
+	if o.Backend() != backend.Tmux {
+		return resolved
+	}
+	if session, window := splitBareTarget(resolved); window != "" {
+		return session
+	}
+	return resolved
 }
 
 // Focus steers the server onto this handle's target. A handle opened from a

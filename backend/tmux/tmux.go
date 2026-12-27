@@ -405,9 +405,10 @@ func (t *Tmux) Sessions(ctx context.Context) ([]backend.Session, error) {
 			continue
 		}
 		sessions = append(sessions, backend.Session{
-			Name:     f[0],
-			ID:       f[1],
-			Attached: f[2] == "1",
+			Name: f[0],
+			ID:   f[1],
+			// A count of clients, so two of them read "2".
+			Attached: f[2] != "" && f[2] != "0",
 			Dead:     f[3] == "1",
 			// Every row tmux lists is one tmux vouches for. A corpse stays
 			// present with the dead flag set: liveness and deadness are

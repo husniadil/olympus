@@ -352,7 +352,7 @@ func (t *Tmux) Views(ctx context.Context, base string) ([]backend.View, error) {
 			Name:     name,
 			Base:     group,
 			ID:       id,
-			Attached: attached == "1",
+			Attached: attached != "" && attached != "0",
 		})
 	}
 	return views, nil
