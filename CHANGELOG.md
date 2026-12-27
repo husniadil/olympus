@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **`focus` and `rename` take `<session>:<window>` on tmux again.** Since 0.33.2
+  both answered `SESSION_NOT_FOUND` for a window that exists.
+- **`attached` is true on tmux with two or more clients.** Session and view rows
+  reported it only when exactly one client was attached.
+- **`send --atomic` takes any single line.** Text such as `it's fine` or
+  `look at # 3` was refused as `USAGE` by the shell rules `run` applies to a
+  command.
+
 ## [0.40.8]
 
 ### Fixed

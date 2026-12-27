@@ -27,7 +27,7 @@ func (o *Olympus) Rename(ctx context.Context, target, name string) error {
 	if err != nil {
 		return err
 	}
-	if state := o.backend.Probe(ctx, resolved); state != backend.StatePresent {
+	if state := o.backend.Probe(ctx, o.probeTarget(resolved)); state != backend.StatePresent {
 		if state == backend.StateAbsent {
 			return backend.Errorf(backend.CodeSessionNotFound, "no session %s", target)
 		}

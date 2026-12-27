@@ -276,9 +276,14 @@ func (s *Session) Send(ctx context.Context, text string, opts ...SendOption) err
 // checking and doubles it (behavior §4.7).
 func (s *Session) SendAtomic(ctx context.Context, text string) error {
 	// Single-line only: multi-line text has no unambiguous submit point. The
-	// door validates; the backend does not re-check.
-	if err := engine.ValidateCommand(text); err != nil {
-		return err
+	// door validates; the backend does not re-check. Nothing is appended to the
+	// text, so a run command's shell rules do not apply to it.
+	if strings.TrimSpace(text) == "" {
+		return backend.Errorf(backend.CodeUsage, "the text is empty")
+	}
+	if strings.ContainsAny(text, "\n\r") {
+		return backend.Errorf(backend.CodeUsage,
+			"the text contains a line break, and an atomic send is single-line only; use paste for multi-line text")
 	}
 	return engine.WithLock(ctx, s.ol.locks, s.key(), s.ol.lockWait, func() error {
 		// The refusal of §7.5 holds here too, and it is all there is: with no
