@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.40.9]
+
 ### Fixed
 
 - **`focus` and `rename` take `<session>:<window>` on tmux again.** Since 0.33.2
@@ -1707,7 +1709,8 @@ changed what the code does, not just how it is written.
   parsed as one field and was discarded, on a version well inside the supported
   range.
 
-[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.8...HEAD
+[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.9...HEAD
+[0.40.9]: https://github.com/husniadil/olympus/compare/v0.40.8...v0.40.9
 [0.40.8]: https://github.com/husniadil/olympus/compare/v0.40.7...v0.40.8
 [0.40.7]: https://github.com/husniadil/olympus/compare/v0.40.6...v0.40.7
 [0.40.6]: https://github.com/husniadil/olympus/compare/v0.40.5...v0.40.6
