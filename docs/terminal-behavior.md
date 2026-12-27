@@ -1134,7 +1134,7 @@ evidence that the command is still running.
 
 On herdr `current_command` is a second request per row, and the whole-server pane
 listing is the cheapest read there is. A whole-server listing leaves it empty
-rather than putting a subprocess per pane on every caller who asked what exists.
+rather than putting a request per pane on every caller who asked what exists.
 Disclosed as a degraded operation (§0.8).
 
 #### `attached` on herdr
@@ -3007,7 +3007,7 @@ forwarded before the client has settled on its first target.
 
 On an attach that cannot be moved the control is dropped and stderr says so.
 The bytes around it still reach the session. A go that fails ends the attach
-with its error (§8.10).
+with its error, unless the client has already exited (§8.10).
 
 #### `focus`
 
@@ -3437,7 +3437,8 @@ on, not the one it was made for.
 
 A go onto a target that does not exist, or a walk that fails, ends the attach
 with its error. A caller that believes the client moved is worse off than one
-told it did not.
+told it did not. A client that exits while the go is under way ends the go with
+it, and the attach reports the client's exit rather than the go's failure.
 
 ##### Every press is confirmed
 
@@ -3506,8 +3507,9 @@ server with the view, so the difference reaches a caller only through somebody
 else's request.
 
 The ping and the client requests have no CLI verb, so they go over the API
-socket directly, one JSON line each way on a connection of their own. Everything
-else still goes through the CLI.
+socket directly, one JSON line each way on a connection of their own. So do the
+reads a caller polls (§3.6), text and key input, and a redraw. Everything else
+still goes through the CLI.
 
 ##### The bare attach on such a server
 
@@ -4316,7 +4318,7 @@ added.
 | `SESSION_NOT_FOUND` | 3 | The target session or pane does not exist. |
 | `BACKEND_UNAVAILABLE` | 4 | The selected backend cannot be reached. |
 | `TIMEOUT` | 5 | An operation did not complete or match before its budget elapsed. A verified send whose agent's input box shows only part of the text fails with it marked `typed`, since the rest of the text is not there and what arrived is (§7.6). |
-| `CONFLICT` | 6 | A lock or attach slot is held by someone else. |
+| `CONFLICT` | 6 | A lock or attach slot is held by someone else, a name a create must find free is taken, a tmux pane to follow already has its output piped (§5.6), or a herdr server is not the caller's to stop (§2.9.1). |
 | `UNSUPPORTED` | 7 | The backend has no concept for this operation at all. |
 | `AGENT_BLOCKED` | 8 | The target's agent is waiting on a person or shows something open over its input box, and the input was refused before anything was typed, or stopped before its terminator, marked `typed`, when the prompt opened or the input box went away after typing (§7.5). The input box's absence carries the reason `no_input_box`. |
 | `UNEXPECTED` | 1 | Anything not carrying one of the above. |
