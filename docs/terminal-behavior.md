@@ -1568,8 +1568,10 @@ it:
 | not `blocked` | the last non-blank line above the composer box, which also drops the status area the box sits on |
 | `blocked` | the last line ending in a question mark within the bottom 30, else the last line after the final horizontal rule, since a dialog states its case where it does not ask |
 
-Box borders, a TUI's own key hints and the client's unread-message overlay are
-not the agent's words and are dropped.
+Box borders, a TUI's own key hints, the notices it draws between the work and
+the composer (how much context is left, a tip) and the client's unread-message
+overlay are not the agent's words and are dropped. The line above them is the
+one read.
 
 #### A captured row says when its input box is not shown
 

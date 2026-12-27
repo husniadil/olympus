@@ -51,13 +51,19 @@ func blockedLine(screen string) string {
 	return lastOf(recent)
 }
 
-// chrome is what a TUI draws to explain its own keys. It is never what the
-// agent is saying.
+// chrome is what a TUI draws to explain its own keys, and the notices it puts
+// between the work and the composer. It is never what the agent is saying. A
+// notice is matched from the start of its line, so an agent that quotes one is
+// still read.
 var chrome = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)enter to select`),
 	regexp.MustCompile(`(?i)enter to confirm`),
 	regexp.MustCompile(`(?i)esc to cancel`),
 	regexp.MustCompile(`(?i)\? for shortcuts`),
+	regexp.MustCompile(`^\d+% (until auto-compact|context used)`),
+	regexp.MustCompile(`^Context (left until auto-compact: |low \()\d+%`),
+	regexp.MustCompile(`^\(ctrl\+b to run in background\)$`),
+	regexp.MustCompile(`^⎿\s+Tip: `),
 }
 
 // herdrOverlay is the client's own notice on a pane's last line, not the
