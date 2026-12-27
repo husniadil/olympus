@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Overlapping writes into one meja session no longer drop each other.** On
+  meja 0.0.25, with `--no-lock`, one could fail with `target client
+  disconnected` when another's client went away. A follow starting or ending
+  could do the same to any write.
+
 ## [0.40.9]
 
 ### Fixed

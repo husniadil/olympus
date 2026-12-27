@@ -139,21 +139,12 @@ twenty-four full-package runs, once as the disconnect while submitting and once
 as a stream that never carried output it should have. It attaches its own
 client, which the injection path then borrows.
 
-Overlapping injections into ONE session drop each other's commands on the
-0.0.25 floor. Each attaches a transient client, and 0.0.25 routes a session's
-commands through its one current client (`commandClientValue` in meja's
-`internal/server/command.go`), so one injection's teardown drops another's
-command in flight with the disconnect. The concurrent paste case failed this way
-on Linux in CI: it ran six pastes into the same session at once, and failed 5 of
-40 runs locally. With each session's pastes in turn it passed 100 of 100 with
-two sessions concurrent, and 20 of 20 with the six it now runs.
-
-That changed the test, not the backend, and the race is still reachable. The
-per-session write lock (§11.1) serializes Olympus's own writers, but
-`--no-lock` (`WithoutLock`) bypasses it, and a follow or attach client, or a
-human's, is a current client the lock does not cover. The fix belongs in
-`withClient`, and it is open. It does not explain the `§5.6 following`
-disconnect either, which injects one command at a time.
+On the 0.0.25 floor a client that comes or goes while an injection is in flight
+drops the command, because 0.0.25 routes a session's commands through its one
+current client (`commandClientValue` in meja's `internal/server/command.go`).
+Olympus's own injections and follows take turns (§2.10). An interactive attach
+and a client Olympus did not start do not, so one that starts or ends during an
+injection can still cause the disconnect.
 
 ### What is captured now
 

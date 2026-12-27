@@ -45,7 +45,17 @@ const clientRetry = 10 * time.Millisecond
 // If a client is ALREADY attached — a human sitting in the session — no second
 // one is created. That is not only an optimisation: attaching is not free, as
 // the size rule below explains.
+//
+// The client lock is held from the first attempt to the teardown. The first
+// attempt needs it as much as the rest: what it borrows may be another
+// injection's transient client, about to be torn down under it.
 func (m *Meja) withClient(ctx context.Context, target string, fn func() error) error {
+	lock, err := m.lockClient(ctx, target, clientLockWait)
+	if err != nil {
+		return err
+	}
+	defer lock.release()
+
 	// A session somebody is already following or attached to has a client, so
 	// this first call is the one that usually succeeds — and the one that can
 	// lose that client mid-flight. §5.6 failed exactly here in CI, following its
