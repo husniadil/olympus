@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.40.11]
+
 ### Fixed
 
 - **An attach on meja says what happens to other clients.** meja ends the
@@ -1732,7 +1734,8 @@ changed what the code does, not just how it is written.
   parsed as one field and was discarded, on a version well inside the supported
   range.
 
-[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.10...HEAD
+[Unreleased]: https://github.com/husniadil/olympus/compare/v0.40.11...HEAD
+[0.40.11]: https://github.com/husniadil/olympus/compare/v0.40.10...v0.40.11
 [0.40.10]: https://github.com/husniadil/olympus/compare/v0.40.9...v0.40.10
 [0.40.9]: https://github.com/husniadil/olympus/compare/v0.40.8...v0.40.9
 [0.40.8]: https://github.com/husniadil/olympus/compare/v0.40.7...v0.40.8
