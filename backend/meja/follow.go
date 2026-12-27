@@ -6,8 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/creack/pty"
@@ -28,8 +30,13 @@ import (
 // two reads, and a follow that silently loses output is worse than none.
 //
 // The client is sized to the session's current geometry so that following
-// cannot reshape the session — see attachTransient. meja keeps one client per
-// session (§8.4), so a session that has one is refused rather than taken from
+// cannot reshape the session. meja sizes a session to its one client and does
+// NOT restore the size when that client leaves. Measured: a human at 200x50
+// gives a 200x49 pane; a client at 80x24 shrinks it to 80x23 and it stays
+// there after that client exits. The extra row is meja's status bar, which is
+// subtracted from every client's height.
+//
+// meja keeps one client per session (§8.4), so a session that has one is refused rather than taken from
 // whoever is on it.
 func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error) {
 	// Probed first, so following nothing is not-found rather than a stream that
@@ -41,13 +48,11 @@ func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error)
 		return nil, backend.Errorf(backend.CodeBackendUnavailable, "cannot reach meja to follow %s", target)
 	}
 
-	// Held until the client is the session's current one, so it neither takes
-	// the session over from an injection's transient client nor is taken over
-	// by one (§2.10).
+	// Held until the client is the session's, so the next follow finds the
+	// session occupied (§2.10).
 	//
 	// A lock directory that is refused fails the writes that need it, never a
-	// read (§11.1), so a follow goes on without the lock there. No injection
-	// holds it either.
+	// read (§11.1), so a follow goes on without the lock there.
 	lock, err := m.lockClient(ctx, target, clientLockWait)
 	switch {
 	case err == nil:
@@ -69,7 +74,7 @@ func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error)
 	if err != nil {
 		return nil, backend.Wrapf(backend.CodeBackendUnavailable, err, "following %s", target)
 	}
-	c := &followClient{pty: f, cmd: cmd, exited: make(chan struct{}), meja: m, target: target}
+	c := &followClient{pty: f, cmd: cmd, exited: make(chan struct{})}
 	go func() {
 		_ = cmd.Wait()
 		close(c.exited)
@@ -78,6 +83,13 @@ func (m *Meja) Follow(ctx context.Context, target string) (io.ReadCloser, error)
 	m.awaitClient(ctx, target)
 	return c, nil
 }
+
+// clientWait bounds how long a follow waits for its own client.
+const clientWait = 5 * time.Second
+
+// clientRetry is how often the session list is read while a client arrives or
+// leaves.
+const clientRetry = 10 * time.Millisecond
 
 // leaving is how long a session may still list a client that just ended.
 const leaving = 500 * time.Millisecond
@@ -150,8 +162,6 @@ type followClient struct {
 	pty    *os.File
 	cmd    *exec.Cmd
 	exited chan struct{}
-	meja   *Meja
-	target string
 	// detach stops a cancelled context from ending the client.
 	detach func() bool
 	once   sync.Once
@@ -165,13 +175,45 @@ func (f *followClient) Close() error {
 	return nil
 }
 
-// end takes the client off the session while no injection is using it. An
-// injection that holds the lock past clientLeaveWait does not keep it there.
+// end takes the client off the session.
 func (f *followClient) end() {
-	f.once.Do(func() {
-		if lock, err := f.meja.lockClient(context.Background(), f.target, clientLeaveWait); err == nil {
-			defer lock.release()
-		}
-		endClient(f.cmd, f.pty, f.exited)
-	})
+	f.once.Do(func() { endClient(f.cmd, f.pty, f.exited) })
+}
+
+// clientExit is how long a client is given to leave before it is killed.
+const clientExit = 2 * time.Second
+
+// endClient ends a client and returns once it has gone.
+//
+// It is asked rather than killed. A client that is asked tells the server, and
+// is off the session in about 50ms. One that is killed cannot, and the server
+// keeps it as the session's client until the connection times out: 6.3s,
+// measured on 0.0.25 and 0.0.31.
+func endClient(cmd *exec.Cmd, f *os.File, exited <-chan struct{}) {
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = f.Close()
+	select {
+	case <-exited:
+	case <-time.After(clientExit):
+		_ = cmd.Process.Kill()
+		<-exited
+	}
+}
+
+// paneSize reads the session's current geometry, falling back to a default.
+func (m *Meja) paneSize(ctx context.Context, target string) (int, int) {
+	out, err := m.run(ctx, nil, "list-panes", "-t", target, "-F", "#{pane_width}\t#{pane_height}")
+	if err != nil {
+		return 80, 24
+	}
+	fields := strings.Split(strings.TrimSpace(strings.Split(out, "\n")[0]), "\t")
+	if len(fields) < 2 {
+		return 80, 24
+	}
+	cols, errC := strconv.Atoi(fields[0])
+	rows, errR := strconv.Atoi(fields[1])
+	if errC != nil || errR != nil || cols <= 0 || rows <= 0 {
+		return 80, 24
+	}
+	return cols, rows
 }

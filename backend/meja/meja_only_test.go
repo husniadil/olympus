@@ -37,9 +37,6 @@ func newBackend(t *testing.T) (backend.Backend, string) {
 // meja has no read-only client. Accepting a viewer attach and giving it a full
 // one is the dangerous failure: a watcher who believes they cannot type, and
 // can, will eventually type into somebody else's session.
-// §2.10: through 0.0.25 meja routes every input command through an attached
-// client and refuses outright without one — the structural difference this
-// backend was built around, narrowed to copy mode alone from 0.0.26.
 func TestAttachAddressesItsServerAndRefusesAViewer(t *testing.T) {
 	requireMeja(t)
 	b, socket := newBackend(t)
@@ -531,9 +528,8 @@ func TestTypedBytesArriveUnchanged(t *testing.T) {
 // §4.7: an atomic submit whose Enter fails after its paste landed has left the
 // text in the input line, unsubmitted. A failure with no code of its own is a
 // timeout marked typed (api §2). As SubmitOnce does (§4.4), a failure with a
-// code of its own keeps it and is marked typed too, while an Enter whose client
-// went away keeps its uncertain delivery, since it may have submitted, and a
-// gone session is not marked, having no input line.
+// code of its own keeps it and is marked typed too, while a gone session is not
+// marked, having no input line.
 func TestAnAtomicSubmitWhoseEnterFailsIsTyped(t *testing.T) {
 	requireMeja(t)
 	b, _ := newBackend(t)
@@ -550,7 +546,6 @@ func TestAnAtomicSubmitWhoseEnterFailsIsTyped(t *testing.T) {
 	}{
 		{"send-keys refused", backend.CodeTimeout, true},
 		{"unknown command: send-keys", backend.CodeUnsupported, true},
-		{"target client disconnected", backend.CodeUnexpected, false},
 		{"unknown session: unsubmitted", backend.CodeSessionNotFound, false},
 	} {
 		t.Run(c.refusal, func(t *testing.T) {
@@ -570,11 +565,11 @@ func TestAnAtomicSubmitWhoseEnterFailsIsTyped(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		scr, err := b.Screen(ctx, name, backend.ScreenOpts{})
-		if err == nil && strings.Count(scr.Text, "left-behind") == 4 {
+		if err == nil && strings.Count(scr.Text, "left-behind") == 3 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the four texts never arrived. Screen was:\n%s", scr.Text)
+			t.Fatalf("the three texts never arrived. Screen was:\n%s", scr.Text)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

@@ -4,46 +4,28 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/husniadil/olympus/backend"
 )
 
-// §2.10 Two injections into one session never overlap, whichever handle and
-// whichever spelling of the socket they come through: one that borrows the
-// other's transient client loses its command when that client is torn down.
-func TestInjectionsIntoOneSessionRunInTurn(t *testing.T) {
+// §2.10 One session has one client lock, whichever spelling of the socket it is
+// reached by: two follows holding a lock each would both find it vacant.
+func TestTheClientLockIsOneAcrossSpellings(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	var running, overlaps atomic.Int32
-	var wg sync.WaitGroup
-	for _, d := range []string{dir, link, dir, link} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			m := New(WithSocketPath(filepath.Join(d, "m.sock")))
-			err := m.withClient(context.Background(), "one", func() error {
-				if running.Add(1) > 1 {
-					overlaps.Add(1)
-				}
-				time.Sleep(20 * time.Millisecond)
-				running.Add(-1)
-				return nil
-			})
-			if err != nil {
-				t.Errorf("withClient: %v", err)
-			}
-		}()
+	ctx := context.Background()
+	held, err := New(WithSocketPath(filepath.Join(dir, "m.sock"))).lockClient(ctx, "one", clientLockWait)
+	if err != nil {
+		t.Fatal(err)
 	}
-	wg.Wait()
-	if n := overlaps.Load(); n > 0 {
-		t.Errorf("%d injections ran while another held the session's client", n)
+	defer held.release()
+	if _, err := New(WithSocketPath(filepath.Join(link, "m.sock"))).lockClient(ctx, "one", 20*time.Millisecond); backend.CodeOf(err) != backend.CodeConflict {
+		t.Errorf("the lock taken through another spelling reports %v, want CONFLICT", err)
 	}
 }
 

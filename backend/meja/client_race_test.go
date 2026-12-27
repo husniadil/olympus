@@ -12,19 +12,12 @@ import (
 
 	"github.com/husniadil/olympus/backend"
 	"github.com/husniadil/olympus/backend/meja"
+	"github.com/husniadil/olympus/internal/privatedir"
 )
 
-// §2.10 Injections into ONE session that overlap do not drop each other's
-// commands. Through 0.0.25 meja routes every input command through the
-// session's one current client, so an injection that borrowed another's
-// transient client lost its command when that client was torn down. The engine's
-// write lock hides this, and a caller may opt out of it (§11.1), so the backend
+// §2.10 Injections into ONE session that overlap all land. The engine's write
+// lock hides an overlap, and a caller may opt out of it (§11.1), so the backend
 // is driven directly here, through a handle per writer.
-//
-// The loss needs a teardown to land inside another's command, so without the
-// client lock this fails only in some runs. The case that fails in every one is
-// TestInjectionsIntoOneSessionRunInTurn. The volume is held down because a
-// transient client costs 0.27s on 0.0.25.
 func TestOverlappingInjectionsIntoOneSessionAllLand(t *testing.T) {
 	requireMeja(t)
 	b, socket := newBackend(t)
@@ -59,10 +52,8 @@ func TestOverlappingInjectionsIntoOneSessionAllLand(t *testing.T) {
 	}
 }
 
-// §2.10 A follow that starts or ends does not drop an injection in flight. A
-// follow's client is the session's current one while it lasts, so an injection
-// borrows it, and one that arrives takes the session over from a transient
-// client.
+// §2.10 A follow that starts or ends does not drop an injection in flight,
+// because input does not go through the client a follow is.
 func TestAFollowComingAndGoingDropsNoInjection(t *testing.T) {
 	requireMeja(t)
 	b, socket := newBackend(t)
@@ -128,8 +119,8 @@ func TestAFollowNeedsNoLockDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", tmp)
-	if err := b.Type(ctx, "one", "x"); backend.CodeOf(err) != backend.CodeUnexpected {
-		t.Errorf("typing with the lock directory refused reports %v, want UNEXPECTED", err)
+	if err := privatedir.Ensure(filepath.Join(tmp, fmt.Sprintf("olympus-locks-%d", os.Getuid())), "lock directory"); err == nil {
+		t.Fatal("the lock directory was not refused")
 	}
 	stream, err := b.Follow(ctx, "one")
 	if err != nil {

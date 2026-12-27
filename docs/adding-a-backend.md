@@ -20,22 +20,15 @@ The interface fits almost anything. Then one structural difference makes half
 of it behave unlike the other backends, and nothing in `backend.Backend` hints
 at it.
 
-meja is the example. Through 0.0.25 every input command it accepts needs an
-attached client, while observation works headlessly. The integration is built
-around a transient headless client per injection, chosen after measuring the
-cost: 68 ms cold, 23 ms warm.
+meja is the example. A session keeps one client, and a new one ends the last. So
+following a session, which on meja is being its client, has to be refused while
+a person is attached, where tmux and zmx allow both.
 
-### Probe at the moment of use
-
-Attempt an operation and fall back only when refused, rather than encoding what
-the backend does today.
-
-#### Why
-
-meja 0.0.26 dropped the client requirement for ordinary input. The integration
-survived unchanged because it attempts the injection and attaches a client only
-on refusal. A probed capability costs one failed call when it moves; a
-hardcoded one costs a rewrite.
+Such a rule can also move under you. Through 0.0.25 meja refused every input
+command on a session with no client, and the integration attached a headless one
+for each. 0.0.26 dropped the requirement. The code survived unchanged because it
+attempted the operation and fell back only when refused, and went away when the
+floor was raised.
 
 ### What to measure
 
@@ -219,7 +212,7 @@ the server is gone, every session on it is gone too.
 
 ### Do not collapse things that share a code
 
-meja's "requires an attached client" shares `BACKEND_UNAVAILABLE` with an absent
+An old meja's "requires an attached client" shares `BACKEND_UNAVAILABLE` with an absent
 server, but the session is there. Treating it as absence would report a live
 session as missing.
 

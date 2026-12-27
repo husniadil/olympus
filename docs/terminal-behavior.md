@@ -13,7 +13,7 @@ each backend's own tests and marked *(backend-local)*.
 |---|---|---|
 | zmx | 0.6.0 | the default; the reference version, support is best-effort |
 | tmux | 3.3 | `allow-passthrough` landed there |
-| meja | 0.0.25 | the oldest version measured |
+| meja | 0.0.26 | the first that takes input without a client |
 | herdr | 0.8.2 | the version every measurement was taken against |
 
 Platform: macOS and Linux only. §0 covers resolution, fallback, and the case
@@ -141,7 +141,7 @@ cheapest read there is, against §0.2.
 |---|---|---|
 | tmux | 3.3 | `allow-passthrough` |
 | zmx | 0.6.0 | the reference version; support is best-effort |
-| meja | 0.0.25 | the oldest version measured; §2.10 says why it is not raised to 0.0.26 |
+| meja | 0.0.26 | the first that takes input without an attached client (§2.10) |
 | herdr | 0.8.2 | every measurement behind the backend was taken here |
 
 For herdr those measurements are the verbs it drives, the error codes it
@@ -813,105 +813,41 @@ directory, and an attach onto anybody else's uses the ambient one. Otherwise a
 human attaching to their own terminal would find it configured like a fresh
 install.
 
-### 2.10 meja routes input through a client
+### 2.10 meja keeps one client per session
 
-**How much of this applies depends on the meja version**, and both versions are
-supported (§0.5 floors meja at 0.0.25). Measured on both:
+Input needs no client. From 0.0.26 meja routes `send-keys` and `paste-buffer`
+straight to the pane. Delivery was confirmed by capture, not by exit status: a
+zero exit says the command was accepted, not that the keys arrived. Listing and
+capture never needed one.
 
-| on a session with NO client attached | 0.0.25 | 0.0.26 |
-| --- | --- | --- |
-| `send-keys`: literal, named key, control key | refused | delivered |
-| `set-buffer`, `load-buffer` | accepted | accepted |
-| `paste-buffer` | refused | delivered |
-| `send-keys -X` (copy mode) | refused | **refused** |
-| listing, capture | accepted | accepted |
+Through 0.0.25 every input command on a session with no client was refused, which
+is why the floor is 0.0.26 (§0.5). Copy mode (`send-keys -X`) is still refused
+without a client, and Olympus does not use it.
 
-Through 0.0.25 meja refuses every input command on a clientless session.
-`send-keys` and `paste-buffer` both answer `command requires an attached
-client`, even when given an explicit `-t`. That is a structural difference from
-tmux and zmx, which take input from any caller.
+Olympus attaches a client only to follow (§5.6) and to hand a terminal over (§8).
 
-From 0.0.26 ordinary input is routed straight to the pane, and the refusal
-narrows to copy mode alone, which answers `send-keys -X requires an attached
-client`. Delivery was confirmed by capture, not by exit status: a zero exit says
-the command was accepted, not that the keys arrived.
+#### Follows MUST take turns arriving
 
-Observation never needed a client on either.
-
-The rules below do not depend on the refusal and are not weakened by its
-narrowing. The sizing rule governs any client Olympus attaches, and `Follow`
-still attaches one on every version.
-
-#### A transient client, only on refusal
-
-Olympus attaches a **transient headless client** only when an injection is
-refused, which on 0.0.26 is never for ordinary input. It MUST NOT hold a durable
-one. Measured cost of attach-inject-detach: 0.27s on 0.0.25, where a client that
-has just started takes 250ms to leave.
-
-The operation MUST be attempted first, and the client created only if it
-refuses. The retry after attaching MUST poll the OPERATION rather than a status
-field.
-
-An operation of several steps (text then terminator, a buffer then its paste,
-runs of keys) MUST resume at the refused step, not rerun from the start. A
-client can leave between two steps, so text accepted while it was attached is
-followed by a refused terminator. Rerunning the whole operation types that text
-a second time.
+A follow MUST hold a client lock of the session's own, apart from the write lock
+(§11.1), from its check for a client until the session lists its own. The lock
+lives in the lock directory under a name the socket path and the session decide.
+It is NOT held while the follow runs. Waiting past 10s is `CONFLICT`. An
+interactive attach and a client Olympus did not start do not take it.
 
 ##### Why
 
-A CLI process runs once and exits, so there is nowhere to keep a durable client.
-A process that outlived the command to hold one would be the daemon §6.7 rules
-out.
+A session keeps one client (§8.4), so a follow is refused where there is one
+(§5.6). Two follows that check at once would both find none, and the second would
+end the first.
 
-A session a human is already sitting in has a client, and a second one would end
-it (§8.4). The retry polls the operation
-because the question is whether the command works yet, and asking it directly
-cannot disagree with itself.
-
-#### A client MUST NOT change under an injection
-
-Injections into one session, and the clients follows (§5.6) attach to it, MUST
-serialize through a client lock of the session's own, apart from the write lock
-(§11.1). It lives in the lock directory under a name the socket path and the
-session decide.
-
-- An injection holds it from its first attempt until any transient client is
-  gone.
-- A follow holds it while its client arrives, until the session has a client,
-  and again while its client leaves. It does NOT hold it in between.
-- Opting out of the write lock does not opt out of this one.
-
-Waiting past 10s is `CONFLICT`. A follow that is ending waits 2s, then ends its
-client anyway.
-
-The wait MUST block on the lock rather than poll for it. A poll that finds the
-lock taken again on every try starves: with eight busy writers one waited out the
-whole 10s.
+#### A client MUST be asked to leave
 
 A client Olympus attached MUST be asked to leave (`SIGTERM`) and killed only if it
 has not within 2s. Asked, it is off the session in about 50ms. Killed, it stays
 the session's client until its connection times out, 6.3s measured on 0.0.25 and
-0.0.31: a follow finds the session occupied, and on 0.0.25 an injection borrows
-a client that is about to be dropped.
+0.0.31, and a follow finds the session occupied.
 
-An interactive attach and a client Olympus did not start do not take the lock.
-Either can still drop an injection in flight on 0.0.25, which is reported and
-not retried, because whether the command ran is unknown.
-
-##### Why
-
-Through 0.0.25 meja routes a session's commands through its one current client,
-and a second client takes the session over from the first. A command in flight
-when that client leaves is answered `target client disconnected`. Measured on
-0.0.25 with eight writers on one session and no lock: 1 or 2 of 800 pastes were
-lost in most runs. A follow coming and going lost 1 or 2 of 600.
-
-The first attempt is covered too, because the client it borrows may be another
-injection's, about to be torn down.
-
-#### A transient client MUST be sized to the session's current geometry
+#### A follow's client MUST be sized to the session's current geometry
 
 The request is the pane's current width and its height **plus one row**. meja
 reserves one row for its status bar and subtracts it from every client, so this
@@ -922,14 +858,15 @@ measures as leaving the geometry untouched.
 meja sizes a session to its one client (§8.4) and does NOT restore the size when
 that client leaves. Measured: a human attached at 200x50 gives a 200x49 pane; a
 client attaching at 80x24 shrinks it to 80x23, and it stays there after that
-client exits. A driving client of the wrong size reshapes the session, silently
+client exits. A client of the wrong size reshapes the session, silently
 and permanently.
 
 #### A refusal is not absence
 
 `command requires an attached client` MUST NOT be collapsed into absence. It
 shares an error class with an unreachable server but means the opposite of
-missing: the session is there, and the client Olympus needed was not.
+missing: the session is there, and the client a meja below the floor wants is
+not.
 
 #### Following needs no output tap
 
@@ -5272,7 +5209,7 @@ Olympus MUST use these and only these, and MUST NOT invent per-door variants.
 | lock file | `<backend>-<session>-<hash>.lock`, inside the lock directory | §11.1 |
 | lock directory | `<temp>/olympus-locks-<uid>`, mode 0700 | §11.1 |
 | herdr walk lock | `herdr-walk-<16 hex>.lock`, inside the lock directory | serialises the walks on one herdr server (§8.10) |
-| meja client lock | `meja-client-<16 hex>.lock`, inside the lock directory | keeps one meja session's client from changing under an injection (§2.10) |
+| meja client lock | `meja-client-<16 hex>.lock`, inside the lock directory | makes the follows of one meja session take turns arriving (§2.10) |
 | attach guard pidfile | `olympus-attach-<hash>-<session>.pid` | §8.5 |
 | attach resize control | `\x1b]olympus;resize;<cols>;<rows>\x07` | §8.3 |
 | attach go control | `\x1b]olympus;go;<target>\x07` | §8.3, §8.10 |
@@ -5385,7 +5322,7 @@ contract.
 | follow poll interval | 50ms | §5.6 |
 | view scroll | 10 lines, where the door has an optional amount | §9 |
 | write-lock retry interval | 25ms | §11.1 |
-| meja client-lock wait / a leaving follow's wait | 10s / 2s | §2.10 |
+| meja client-lock wait | 10s | §2.10 |
 | meja client: time to leave before it is killed / still listed after | 2s / 500ms | §2.10, §5.6 |
 
 Two are **per-attempt, not total**:

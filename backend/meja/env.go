@@ -60,7 +60,7 @@ func lang() string {
 // session.
 //
 // It is NOT used for the interactive attach client of §1.3, nor for the
-// transient and follow clients, which build their own: those inherit the
+// follow and attach clients, which build their own: those inherit the
 // terminal they are actually sitting at.
 func spawnEnv() []string {
 	out := make([]string, 0, len(os.Environ())+2)
