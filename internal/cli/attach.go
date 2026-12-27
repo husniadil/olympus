@@ -138,7 +138,7 @@ func (a *App) attachCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&f.viewer, "viewer", false, "attach read-only: no input, and no resizing")
-	cmd.Flags().BoolVar(&f.keepOthers, "keep-others", false, "co-attach instead of displacing other clients")
+	cmd.Flags().BoolVar(&f.keepOthers, "keep-others", false, "co-attach instead of displacing other clients (not on meja, which keeps one)")
 	cmd.Flags().BoolVar(&f.client, "client", false, "attach the multiplexer's session client (sidebar, selection, scroll, copy), focused onto the target (herdr only)")
 	cmd.Flags().BoolVar(&f.bare, "bare", false, "attach as a plain pane, no chrome: on herdr the session client with its chrome hidden (implies --client); on tmux a throwaway view, with <session>:<window> to pick a window (see BARE)")
 	cmd.Flags().StringVar(&f.viewName, "view", "", "name for the view a tmux bare attach creates, so it can be driven by name while attached; must begin with olympus-view-")
