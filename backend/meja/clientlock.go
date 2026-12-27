@@ -14,29 +14,22 @@ import (
 	"github.com/husniadil/olympus/internal/privatedir"
 )
 
-// A clientLock keeps one session's current client from changing under an
-// injection, across processes.
+// A clientLock makes the follows of one session take turns arriving,
+// across processes.
 //
-// Through 0.0.25 meja routes every input command through the session's one
-// current client, and a client that leaves, or that another takes the session
-// over from, drops the command in flight. So an injection holds this for as
-// long as it uses a client, its own or a borrowed one, and a follow holds it
-// while its client arrives and while it leaves (behavior §2.10).
+// meja keeps one client per session and a follow is a client, so a follow is
+// refused where there is one already (§5.6). The lock covers the check and the
+// arrival: without it two follows both find the session vacant, and the second
+// ends the first (behavior §2.10).
 //
-// It is apart from the engine's write lock because a caller may opt out of
-// that one, having serialized its own writes, and because a follow is a read,
-// which must never wait on a writer's whole operation (§11.1). It is advisory:
-// an interactive attach and a client Olympus did not start do not take it.
+// It is apart from the engine's write lock because a follow is a read, which
+// must never wait on a writer's whole operation (§11.1). It is advisory: an
+// interactive attach and a client Olympus did not start do not take it.
 type clientLock struct{ file *os.File }
 
-const (
-	// clientLockWait bounds the wait. A holder waits up to clientWait for its
-	// own client, so this outlasts one that is about to give up.
-	clientLockWait = 10 * time.Second
-	// clientLeaveWait bounds it for a client that is leaving, which leaves
-	// whether or not the lock was had.
-	clientLeaveWait = 2 * time.Second
-)
+// clientLockWait bounds the wait. A holder waits up to clientWait for its own
+// client, so this outlasts one that is about to give up.
+const clientLockWait = 10 * time.Second
 
 func (m *Meja) lockClient(ctx context.Context, target string, wait time.Duration) (*clientLock, error) {
 	// The engine's lock directory (engine.LockDir), spelled out so the
@@ -51,9 +44,8 @@ func (m *Meja) lockClient(ctx context.Context, target string, wait time.Duration
 	if err != nil {
 		return nil, backend.Wrapf(backend.CodeUnexpected, err, "opening the client lock for %s", target)
 	}
-	// The kernel wakes a blocked waiter the moment the lock is free. Polling for
-	// it instead starved one of eight busy writers past the whole wait: each
-	// retry found the lock taken again.
+	// The kernel wakes a blocked waiter the moment the lock is free. A poll
+	// can find it taken again on every try.
 	taken := make(chan error, 1)
 	go func() {
 		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX)

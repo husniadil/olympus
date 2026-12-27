@@ -45,7 +45,7 @@ jobs:
           # have installed.
           - tmux: "3.3"
             zmx: "0.6.0"
-            meja: "0.0.25"
+            meja: "0.0.26"
             # herdr's floor, below the 0.9.0 that gave each client a view of
             # its own: the steering path runs here, the walk on the newest.
             herdr: "0.8.2"
@@ -81,9 +81,7 @@ jobs:
       # PINNED, not @latest. @latest silently moved this leg from 0.0.25 to
       # 0.0.26, and that release changed the backend STRUCTURALLY — ordinary
       # input stopped requiring an attached client (§2.10). A gate whose
-      # subject can change without a commit is not a gate, and the floor leg
-      # below is what keeps the transient-client path exercised at all once the
-      # newest release no longer takes it.
+      # subject can change without a commit is not a gate.
       - name: Install meja
         continue-on-error: true
         run: |

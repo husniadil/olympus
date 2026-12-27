@@ -34,7 +34,7 @@ Reported by `doctor`, not enforced on the hot path (behavior §0.5, `floors` in
 |---|---|
 | tmux | 3.3 |
 | zmx | 0.6.0 |
-| meja | 0.0.25 |
+| meja | 0.0.26 |
 | herdr | 0.8.2 |
 
 CI pins every backend version and runs a floor leg. See the CI section of

@@ -1,13 +1,9 @@
 // Package meja drives the meja multiplexer.
 //
-// meja differs from the other backends in how driving reaches a pane, and that
-// is where everything unusual here comes from. Through 0.0.25 every INPUT
-// command is routed through an attached client and refuses outright when a
-// session has none; from 0.0.26 ordinary input goes straight to the pane and
-// only copy mode still refuses. Observation — listing, capture — works
-// headlessly on both. Both versions are supported, so the injection path
-// attempts the operation and attaches a client only if it is refused. See
-// §2.10.
+// Input goes straight to a session's pane and needs no client, from 0.0.26, the
+// oldest version supported. What is unusual here is the client: a session keeps
+// one, it sets the session's size, and following a session is being that client.
+// See §2.10.
 package meja
 
 import (
@@ -130,9 +126,9 @@ func classify(text string, err error) error {
 	case strings.Contains(lower, "unknown session"):
 		return backend.Wrapf(backend.CodeSessionNotFound, err, "%s", trim(text))
 	case strings.Contains(lower, "requires an attached client"):
-		// Not a caller error and not a backend outage: it means this operation
-		// needed a client and the transient one failed to arrive. §2.10.
-		return backend.Wrapf(backend.CodeBackendUnavailable, err, "%s", trim(text))
+		// Not a caller error: a meja below the floor takes input only through
+		// an attached client (§2.10).
+		return backend.Wrapf(backend.CodeBackendUnavailable, err, "%s; meja before 0.0.26 takes input only through a client, and Olympus needs 0.0.26 or newer", trim(text))
 	case strings.Contains(lower, "unknown command"), strings.Contains(lower, "unsupported"):
 		return backend.Wrapf(backend.CodeUnsupported, err, "%s", trim(text))
 	case strings.Contains(lower, " must be "), strings.Contains(lower, " must not "),
@@ -176,7 +172,7 @@ func trim(text string) string {
 //
 // The attached-client message is deliberately NOT collapsed. It shares a code
 // with an absent server but means something else entirely — the session is
-// there, and the client we needed was not — so treating it as absence would
+// there, and the client an old meja wants is not — so treating it as absence would
 // report a live session as missing.
 func named(target string, err error) error {
 	if err == nil {
@@ -230,8 +226,7 @@ func (m *Meja) Capabilities() backend.Capabilities {
 		RemainOnExit: false,
 		// No set-environment/show-environment commands at all.
 		ServerEnv: false,
-		// send-keys accepts tmux's spelling, C-a through C-z included, and
-		// routes them through the attached client that types them. Measured
+		// send-keys accepts tmux's spelling, C-a through C-z included. Measured
 		// against `cat -v` rather than inferred from that: C-a, C-x, C-l,
 		// escape, tab, the arrows and the function keys all arrive.
 		ControlKeys: true,

@@ -59,9 +59,9 @@ func lang() string {
 // spawnEnv is the environment for a meja invocation that creates or writes to a
 // session.
 //
-// It is NOT used for the interactive attach client of §1.3, nor for the
-// transient and follow clients, which build their own: those inherit the
-// terminal they are actually sitting at.
+// It is NOT used for the interactive attach client of §1.3, nor for a
+// follow's client, which build their own: those inherit the terminal they are
+// actually sitting at.
 func spawnEnv() []string {
 	out := make([]string, 0, len(os.Environ())+2)
 	for _, kv := range os.Environ() {

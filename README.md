@@ -35,7 +35,7 @@ drives one you already have, and exposes that through three equal doors: a
 |---|---|
 | [zmx](https://github.com/neurosnap/zmx) (default) | 0.6.0 |
 | [tmux](https://github.com/tmux/tmux) | 3.3 |
-| [meja](https://github.com/garindra/meja) | 0.0.25 |
+| [meja](https://github.com/garindra/meja) | 0.0.26 |
 | [herdr](https://herdr.dev) | 0.8.2 |
 
 `--backend` or `OLYMPUS_BACKEND` picks one explicitly. The floors are reported

@@ -52,7 +52,7 @@ legs:
 | Leg | tmux | zmx | meja | herdr |
 |---|---|---|---|---|
 | Newest | system package | 1.0.2 | 0.0.31 | 0.9.3 |
-| Floor | 3.3, built from source | 0.6.0 | 0.0.25 | 0.8.2 |
+| Floor | 3.3, built from source | 0.6.0 | 0.0.26 | 0.8.2 |
 
 herdr's floor is below 0.9.0, where each client got a view of its own, so the
 floor leg runs the server steering and the newest leg the walk.
@@ -77,8 +77,7 @@ OLYMPUS_TEST_HERDR_CLIENT_VIEW=/path/to/fork/herdr make test-full
 
 An `@latest` install moved meja from 0.0.25 to 0.0.26, which stopped requiring
 an attached client for ordinary input. The gate changed subject without a
-commit. The floor leg is also what keeps the transient-client path covered,
-since the newest meja no longer takes it.
+commit.
 
 ## The specification comes first
 
