@@ -161,7 +161,7 @@ on `isError`. A failed call's structured content still carries a zero-valued
   "backend": "zmx",
   "data": { },
   "warnings": [
-    { "code": "DEGRADED", "message": "current_path is the spawn directory on zmx and does not track cd" }
+    { "code": "DEGRADED", "message": "current_path is the directory the session was created in, and follows cd only where zmx is 0.8.0 or newer and the shell reports it" }
   ]
 }
 ```

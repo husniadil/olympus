@@ -46,7 +46,7 @@ const (
 var degradations = map[backend.Name]map[operation][]string{
 	backend.Zmx: {
 		opPaneListing: {
-			"current_path is the directory the session was created in and does not follow cd",
+			"current_path is the directory the session was created in, and follows cd only where zmx is 0.8.0 or newer and the shell reports it",
 			"current_command is the spawn command, not the process running now",
 		},
 		opCaptureHistory: {

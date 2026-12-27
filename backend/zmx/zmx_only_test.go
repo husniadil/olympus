@@ -292,14 +292,67 @@ func TestListingCarriesTheFieldsOnlyTheLongFormProvides(t *testing.T) {
 	if len(panes) == 0 {
 		t.Fatal("no panes")
 	}
-	// created and start_dir appear only in the long form. The short form would
-	// leave both empty, and a silently zeroed timestamp is exactly the failure
-	// §16 warns about.
+	// created and the directory (start_dir, or cwd from 0.8.0) appear only in
+	// the long form. The short form would leave both empty, and a silently
+	// zeroed timestamp is exactly the failure §16 warns about.
 	if panes[0].CreatedAt == 0 {
 		t.Errorf("the row has no creation time, so the listing is not using the long form")
 	}
 	if panes[0].CurrentPath == "" {
 		t.Errorf("the row has no start directory, so the listing is not using the long form")
+	}
+}
+
+// §3.4: the directory is a decoded path on every version, and from 0.8.0 it
+// follows a shell that reports another with OSC 7.
+func TestTheDirectoryIsAPathAndFollowsAReport(t *testing.T) {
+	b := newBackend(t)
+	ctx := context.Background()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolving the temp dir: %v", err)
+	}
+	start, next := filepath.Join(root, "a b%c"), filepath.Join(root, "next")
+	for _, dir := range []string{start, next} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatalf("making %s: %v", dir, err)
+		}
+	}
+	script := `until [ -e go ]; do sleep 0.1; done; printf '\033]7;file://%s\007' "$1"; sleep 60`
+	spec := backend.CreateSpec{Name: "oly-cwd", Dir: start, Command: []string{"sh", "-c", script, "sh", next}}
+	if _, err := b.Create(ctx, spec); err != nil {
+		t.Fatalf("creating: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Kill(ctx, spec.Name) })
+
+	path := func() string {
+		t.Helper()
+		panes, err := b.Panes(ctx, spec.Name)
+		if err != nil || len(panes) != 1 {
+			t.Fatalf("listing panes: %v, %v", panes, err)
+		}
+		return panes[0].CurrentPath
+	}
+	if got := path(); got != start {
+		t.Fatalf("current path = %q, want the spawn directory %q", got, start)
+	}
+
+	version, err := b.Version(ctx)
+	if err != nil {
+		t.Fatalf("reading the version: %v", err)
+	}
+	if strings.Contains(version, "0.6.") || strings.Contains(version, "0.7.") {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(start, "go"), nil, 0o600); err != nil {
+		t.Fatalf("releasing the report: %v", err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for path() != next {
+		if time.Now().After(deadline) {
+			t.Fatalf("current path = %q, want the reported %q", path(), next)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
